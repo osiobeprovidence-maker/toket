@@ -1,0 +1,8 @@
+{
+  "name": "tocket",
+  "description": "Every ticket. One pocket. Your personal space for tickets, passes and event memories.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

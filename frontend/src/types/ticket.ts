@@ -1,0 +1,89 @@
+export enum NavSection {
+  Tickets = 'tickets',
+  History = 'history',
+  Profile = 'profile',
+}
+
+export enum ThemeMode {
+  Light = 'light',
+  Dark = 'dark',
+}
+
+export enum TimeFormatPreference {
+  TwelveHour = '12h',
+  TwentyFourHour = '24h',
+}
+
+export interface DisplayPreferences {
+  timeFormat: TimeFormatPreference;
+}
+
+export interface UploadedFileData {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  dataUrl?: string;
+  isSessionOnly?: boolean;
+}
+
+export interface Ticket {
+  id: string;
+  eventName: string;
+  eventDate: string;
+  eventTime: string;
+  venue: string;
+  city: string;
+  ticketType: string;
+  ticketHolder: string;
+  bookingReference: string;
+  coverImageUrl?: string;
+  originalFile?: UploadedFileData;
+  attended: boolean;
+  createdAt: string;
+  updatedAt: string;
+  isSample?: boolean;
+}
+
+export interface TicketFormValues {
+  eventName: string;
+  eventDate: string;
+  eventTime: string;
+  venue: string;
+  city: string;
+  ticketType: string;
+  ticketHolder: string;
+  bookingReference: string;
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string;
+  isDemoAccount?: boolean;
+  authProvider?: 'local' | 'google-placeholder';
+}
+
+export interface DemoAccountRecord {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string;
+  salt: string;
+  passwordVerifier: string;
+  isDemoAccount?: boolean;
+  authProvider?: 'local' | 'google-placeholder';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthSession {
+  accountId: string;
+  signedInAt: string;
+}
+
+export interface StorageSaveResult {
+  ok: boolean;
+  quotaWarning?: string;
+}

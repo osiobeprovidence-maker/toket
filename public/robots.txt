@@ -1,0 +1,13 @@
+# tocket robots.txt
+# Replace https://tocket.example with your confirmed production domain before launch.
+User-agent: *
+Allow: /
+Allow: /signin
+Allow: /signup
+Allow: /privacy
+Allow: /terms
+Disallow: /wallet
+Disallow: /profile
+Disallow: /admin
+
+Sitemap: https://tocket.example/sitemap.xml

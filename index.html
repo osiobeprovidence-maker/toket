@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>tocket — Every ticket. One pocket.</title>
+    <meta
+      name="description"
+      content="Your personal space for tickets, passes and event memories. Keep all your event tickets in one pocket with tocket."
+    />
+    <meta name="robots" content="index, follow" />
+
+    <!-- Canonical URL placeholder: replace https://tocket.example with the confirmed production domain -->
+    <link rel="canonical" href="https://tocket.example/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <meta name="theme-color" content="#FCFCFB" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0B0E" media="(prefers-color-scheme: dark)" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="tocket" />
+    <meta property="og:title" content="tocket — Every ticket. One pocket." />
+    <meta
+      property="og:description"
+      content="Your personal space for tickets, passes and event memories. Upload ticket screenshots, images and PDFs, organize your events and access them anytime."
+    />
+    <meta property="og:url" content="https://tocket.example/" />
+    <meta property="og:image" content="/src/assets/images/og_entry_wallet_1797504787034.jpg" />
+    <meta
+      property="og:image:alt"
+      content="tocket personal digital ticket wallet preview beside architectural event passes"
+    />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="tocket — Every ticket. One pocket." />
+    <meta
+      name="twitter:description"
+      content="Your personal space for tickets, passes and event memories. Upload ticket screenshots, images and PDFs, organize your events and access them anytime."
+    />
+    <meta name="twitter:image" content="/src/assets/images/og_entry_wallet_1797504787034.jpg" />
+
+    <!-- Structured Data (verified product info only) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "tocket",
+            "alternateName": "Tocket",
+            "url": "https://tocket.example/",
+            "description": "Every ticket. One pocket. Your personal space for tickets, passes and event memories."
+          },
+          {
+            "@type": "Organization",
+            "name": "tocket",
+            "url": "https://tocket.example/",
+            "description": "Creator of tocket, a personal digital ticket wallet for storing tickets, passes, and event memories."
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "tocket",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Web",
+            "url": "https://tocket.example/",
+            "description": "A personal digital ticket wallet where users upload ticket images, screenshots, and PDFs, organize upcoming events, and keep an event history."
+          }
+        ]
+      }
+    </script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var savedTheme = localStorage.getItem('entry_theme_v1');
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="bg-[#FCFCFB] text-[#0A0A0B] dark:bg-[#0A0B0E] dark:text-[#F5F6F8] antialiased selection:bg-[#2563EB]/15 selection:text-[#1D4ED8] dark:selection:text-[#60A5FA]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
