@@ -63,6 +63,7 @@ export interface UserProfile {
   avatarUrl: string;
   isDemoAccount?: boolean;
   authProvider?: 'local' | 'google-placeholder';
+  storageProvider?: 'firebase' | 'convex';
 }
 
 export interface DemoAccountRecord {

@@ -1,9 +1,9 @@
 import { FormEvent, useState } from 'react';
-import { AlertCircle, ArrowRight, Eye, EyeOff, Ticket } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { UserProfile } from '../../types/ticket';
-import { isValidEmail, signInDemoAccount, signInWithEmail } from '../../services/authService';
+import { isValidEmail, signInWithEmail, signInWithGoogle } from '../../services/authService';
 import { AuthLayout } from './AuthLayout';
-import { GoogleLogoMark, GooglePlaceholderModal } from './GooglePlaceholderModal';
+import { GoogleLogoMark } from './GooglePlaceholderModal';
 
 interface SignInPageProps {
   activeProfile: UserProfile | null;
@@ -24,15 +24,14 @@ export function SignInPage({
   onNavigateForgotPassword,
   onOpenWallet,
 }: SignInPageProps) {
+  const [authMethod, setAuthMethod] = useState<'google' | 'email'>('google');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isGoogleModalOpen, setIsGoogleModalOpen] = useState(false);
-
-  const demoSummary = getDemoAccountSummary();
+  const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -54,14 +53,14 @@ export function SignInPage({
     } finally { setIsSubmitting(false); }
   };
 
-  const handleDemoSignIn = async () => {
+  const handleGoogleSignIn = async () => {
     setError(null);
-    setIsSubmitting(true);
+    setIsGoogleSubmitting(true);
     try {
-      const result = await signInDemoAccount();
-      if (result.ok && result.profile) onSuccess(result.profile);
-      else if (result.error) setError(result.error);
-    } finally { setIsSubmitting(false); }
+      const result = await signInWithGoogle();
+      if (!result.ok || !result.profile) { setError(result.error ?? 'Could not sign in with Google.'); return; }
+      onSuccess(result.profile);
+    } finally { setIsGoogleSubmitting(false); }
   };
 
   return (
@@ -86,51 +85,51 @@ export function SignInPage({
           <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3.5 py-3 text-xs leading-relaxed text-red-700 dark:text-red-300"><AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" /><span>{error}</span></div>
         )}
 
-        <div className="mt-6">
-          <button type="button" onClick={() => setIsGoogleModalOpen(true)} className="w-full min-h-[48px] inline-flex items-center justify-center gap-2.5 rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#101319] hover:bg-black/[0.03] dark:hover:bg-white/[0.05] px-4 py-2.5 text-sm font-medium text-[#0A0A0B] dark:text-[#F5F6F8] transition-colors cursor-pointer"><GoogleLogoMark className="h-4 w-4 shrink-0" /><span>Continue with Google</span><span className="text-[11px] font-normal text-[#646870] dark:text-[#9499A6]">(Placeholder)</span></button>
-
-          <div className="relative my-5 flex items-center"><div className="flex-1 border-t border-black/[0.07] dark:border-white/[0.08]" /><span className="px-3 text-xs text-[#646870] dark:text-[#9499A6]">or</span><div className="flex-1 border-t border-black/[0.07] dark:border-white/[0.08]" /></div>
+        {/* Sign-in Method Selector */}
+        <div className="mt-6 flex items-center gap-2 rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#101319] p-1">
+          <button
+            type="button"
+            onClick={() => setAuthMethod('email')}
+            className={`flex-1 min-h-[44px] rounded-lg px-3 py-2 text-sm font-medium transition-colors ${authMethod === 'email' ? 'bg-[#1A56DB] text-white' : 'text-[#646870] dark:text-[#9499A6] hover:bg-black/[0.03] dark:hover:bg-white/[0.05]'}`}
+          >
+            Email
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          <div>
-            <label htmlFor="signin-email" className="block text-xs font-medium text-[#646870] dark:text-[#9499A6] mb-1.5">Email address</label>
-            <input id="signin-email" type="email" autoComplete="email" required value={email} onChange={(e) => { setEmail(e.target.value); if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined })); }} placeholder="you@example.com" className="w-full min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101319] px-3.5 py-2.5 text-sm text-[#0A0A0B] dark:text-[#F5F6F8] placeholder:text-[#646870]/65 dark:placeholder:text-[#9499A6]/60 focus:border-[#1A56DB] dark:focus:border-[#3B82F6] focus:outline-none" />
-            {fieldErrors.email && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{fieldErrors.email}</p>}
+        {/* Always show Google button */}
+        <div className="mt-5">
+          <button type="button" disabled={isGoogleSubmitting} onClick={handleGoogleSignIn} className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#101319] hover:bg-black/[0.03] dark:hover:bg-white/[0.05] px-4 py-2.5 text-sm font-medium text-[#0A0A0B] dark:text-[#F5F6F8] transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none"><GoogleLogoMark className="h-4 w-4 shrink-0" /><span>{isGoogleSubmitting ? 'Signing in...' : 'Continue with Google'}</span></button>
+        </div>
+
+        {authMethod === 'email' ? (
+          <div className="mt-5">
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+              <div>
+                <label htmlFor="signin-email" className="block text-xs font-medium text-[#646870] dark:text-[#9499A6] mb-1.5">Email address</label>
+                <input id="signin-email" type="email" autoComplete="email" required value={email} onChange={(e) => { setEmail(e.target.value); if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined })); }} placeholder="you@example.com" className="w-full min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101319] px-3.5 py-2.5 text-sm text-[#0A0A0B] dark:text-[#F5F6F8] placeholder:text-[#646870]/65 dark:placeholder:text-[#9499A6]/60 focus:border-[#1A56DB] dark:focus:border-[#3B82F6] focus:outline-none" />
+                {fieldErrors.email && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{fieldErrors.email}</p>}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label htmlFor="signin-password" className="block text-xs font-medium text-[#646870] dark:text-[#9499A6]">Password</label>
+                  <a href="/forgot-password" onClick={(e) => { e.preventDefault(); onNavigateForgotPassword(); }} className="text-xs font-medium text-[#1A56DB] dark:text-[#60A5FA] hover:underline">Forgot password?</a>
+                </div>
+
+                <div className="relative">
+                  <input id="signin-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(e) => { setPassword(e.target.value); if (fieldErrors.password) { setFieldErrors((prev) => ({ ...prev, password: undefined })); } }} placeholder="Enter your password" className="w-full min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101319] pl-3.5 pr-12 py-2.5 text-sm text-[#0A0A0B] dark:text-[#F5F6F8] placeholder:text-[#646870]/65 dark:placeholder:text-[#9499A6]/60 focus:border-[#1A56DB] dark:focus:border-[#3B82F6] focus:outline-none" />
+                  <button type="button" onClick={() => setShowPassword((prev) => !prev)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#646870] hover:text-[#0A0A0B] dark:text-[#9499A6] dark:hover:text-[#F5F6F8] cursor-pointer">{showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}</button>
+                </div>
+                {fieldErrors.password && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{fieldErrors.password}</p>}
+              </div>
+
+              <button type="submit" disabled={isSubmitting} className="mt-2 w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"><span>{isSubmitting ? 'Signing in...' : 'Sign in with Email'}</span></button>
+            </form>
           </div>
-
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <label htmlFor="signin-password" className="block text-xs font-medium text-[#646870] dark:text-[#9499A6]">Password</label>
-              <a href="/forgot-password" onClick={(e) => { e.preventDefault(); onNavigateForgotPassword(); }} className="text-xs font-medium text-[#1A56DB] dark:text-[#60A5FA] hover:underline">Forgot password?</a>
-            </div>
-
-            <div className="relative">
-              <input id="signin-password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(e) => { setPassword(e.target.value); if (fieldErrors.password) { setFieldErrors((prev) => ({ ...prev, password: undefined })); } }} placeholder="Enter your password" className="w-full min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101319] pl-3.5 pr-12 py-2.5 text-sm text-[#0A0A0B] dark:text-[#F5F6F8] placeholder:text-[#646870]/65 dark:placeholder:text-[#9499A6]/60 focus:border-[#1A56DB] dark:focus:border-[#3B82F6] focus:outline-none" />
-              <button type="button" onClick={() => setShowPassword((prev) => !prev)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#646870] hover:text-[#0A0A0B] dark:text-[#9499A6] dark:hover:text-[#F5F6F8] cursor-pointer">{showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}</button>
-            </div>
-            {fieldErrors.password && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{fieldErrors.password}</p>}
-          </div>
-
-          <button type="submit" disabled={isSubmitting} className="mt-2 w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer"><span>{isSubmitting ? 'Signing in...' : 'Sign in'}</span></button>
-        </form>
-
-        {demoSummary.exists && (
-          <div className="mt-6 pt-5 border-t border-black/[0.06] dark:border-white/[0.07]">
-            <button type="button" onClick={handleDemoSignIn} className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-[#FAFAFA] dark:bg-[#101319] hover:bg-black/[0.03] dark:hover:bg-white/[0.05] px-4 py-2 text-xs font-medium text-[#0A0A0B] dark:text-[#F5F6F8] transition-colors cursor-pointer"><Ticket className="h-3.5 w-3.5 text-[#1A56DB] dark:text-[#60A5FA]" aria-hidden="true" /><span>Continue with sample wallet ({demoSummary.name})</span></button>
-          </div>
-        )}
+        ) : null}
 
         <p className="mt-6 text-center text-sm text-[#646870] dark:text-[#9499A6]">Don&apos;t have an account? <a href="/signup" onClick={(e) => { e.preventDefault(); onNavigateSignUp(); }} className="font-semibold text-[#1A56DB] dark:text-[#60A5FA] hover:underline">Create account</a></p>
       </div>
-
-      {isGoogleModalOpen && (
-        <GooglePlaceholderModal mode="signin" onClose={() => setIsGoogleModalOpen(false)} onSuccess={(profile) => { setIsGoogleModalOpen(false); onSuccess(profile); }} />
-      )}
     </AuthLayout>
   );
-}
-
-function getDemoAccountSummary() {
-  return { exists: true, name: 'Amara Okafor', email: 'amara.okafor@example.com' };
 }

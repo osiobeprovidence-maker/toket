@@ -17,6 +17,7 @@ import {
   saveTheme,
   saveTickets,
 } from './services/walletStorage';
+import { userToProfile } from './firebase/authService';
 import {
   AuthResult,
   clearActiveSession,
@@ -26,6 +27,7 @@ import {
   getActiveProfile,
   hasPasswordConfigured,
   isValidEmail,
+  onAuthStateChange,
   registerAccount,
   signInDemoAccount,
   signInWithEmail,
@@ -52,11 +54,9 @@ type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/
 
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => resolveRouteFromPathname(window.location.pathname));
-  const [profile, setProfile] = useState<UserProfile | null>(() => getActiveProfile());
-  const [tickets, setTickets] = useState<Ticket[]>(() => {
-    const active = getActiveProfile();
-    return active ? loadTickets(active.id, Boolean(active.isDemoAccount)) : [];
-  });
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [authInitialized, setAuthInitialized] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
   const [activeSection, setActiveSection] = useState<NavSection>(() =>
@@ -118,6 +118,23 @@ export default function App() {
     const timer = window.setTimeout(() => setToastMessage(null), 4500);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
+
+  // Keep user signed in across page reloads via Firebase Auth persistence
+  useEffect(() => {
+    const unsubscribe = onAuthStateChange((user) => {
+      if (user) {
+        const profile = userToProfile(user);
+        setProfile(profile);
+        const tickets = loadTickets(profile.id, Boolean(profile.isDemoAccount));
+        setTickets(tickets);
+      } else {
+        setProfile(null);
+        setTickets([]);
+      }
+      setAuthInitialized(true);
+    });
+    return () => unsubscribe();
+  }, []);
 
   const use24HourTime = displayPreferences.timeFormat === TimeFormatPreference.TwentyFourHour;
 

@@ -1,11 +1,13 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
+import cors from 'cors';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
 import { initDatabase } from './server/db.ts';
 import { createUserRouter } from './server/userRoutes.ts';
 import { createAdminRouter } from './server/adminRoutes.ts';
+import { createWaitlistRouter } from './server/waitlistRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,6 +18,7 @@ export function createApp(db?: DatabaseSync) {
 
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '5mb' }));
+app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:3000'], credentials: true }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });
@@ -23,6 +26,7 @@ export function createApp(db?: DatabaseSync) {
 
   app.use('/api', createUserRouter(database));
   app.use('/api/admin', createAdminRouter(database));
+  app.use('/api', createWaitlistRouter(database));
 
   return { app, db: database };
 }

@@ -1,10 +1,11 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X, Camera } from 'lucide-react';
 import { DisplayPreferences, ThemeMode, TimeFormatPreference, UserProfile } from '../types/ticket';
 import { getEstimatedStorageUsageKB } from '../services/walletStorage';
-import { AuthResult, changeAccountPassword, evaluatePasswordStrength, fetchMySupportRequests, hasPasswordConfigured, isValidEmail, MIN_PASSWORD_LENGTH, submitUserSupportRequest, UserSupportRequestItem } from '../services/authService';
+import { AuthResult, changeAccountPassword, clearAccountAvatar, evaluatePasswordStrength, fetchMySupportRequests, hasPasswordConfigured, isValidEmail, MIN_PASSWORD_LENGTH, submitUserSupportRequest, updateAccountAvatar, UserSupportRequestItem } from '../services/authService';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { LogoutConfirmDialog } from './LogoutConfirmDialog';
+import { ChangeProfilePictureModal } from './ChangeProfilePictureModal';
 
 interface ProfileViewProps {
   profile: UserProfile;
@@ -92,6 +93,10 @@ export function ProfileView({
 
   const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isChangeProfilePictureOpen, setIsChangeProfilePictureOpen] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [storageProvider, setStorageProvider] = useState<'firebase' | 'convex'>('firebase');
 
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [supportSubject, setSupportSubject] = useState('');
@@ -126,6 +131,40 @@ export function ProfileView({
     const result = await onUpdateProfile({ name: nameInput.trim(), email: emailInput.trim().toLowerCase() });
     if (!result.ok) { setProfileError(result.error ?? 'Could not update profile.'); return; }
     setIsEditing(false);
+  };
+
+  const handleChangeProfilePicture = async (file: File) => {
+    setAvatarError(null);
+    setIsUploadingAvatar(true);
+    try {
+      const result = await updateAccountAvatar(file);
+      if (!result.ok) {
+        setAvatarError(result.error ?? 'Could not upload profile picture.');
+        return;
+      }
+      setIsChangeProfilePictureOpen(false);
+    } catch {
+      setAvatarError('Could not upload profile picture.');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveProfilePicture = async () => {
+    setAvatarError(null);
+    setIsUploadingAvatar(true);
+    try {
+      const result = await clearAccountAvatar();
+      if (!result.ok) {
+        setAvatarError(result.error ?? 'Could not remove profile picture.');
+        return;
+      }
+      setIsChangeProfilePictureOpen(false);
+    } catch {
+      setAvatarError('Could not remove profile picture.');
+    } finally {
+      setIsUploadingAvatar(false);
+    }
   };
 
   const handleSupportSubmit = async (e: FormEvent) => {
@@ -178,7 +217,22 @@ export function ProfileView({
             {!isEditing ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                 <div className="flex items-center gap-4 min-w-0">
-                  <img src={profile.avatarUrl} alt={profile.name} referrerPolicy="no-referrer" className="h-16 w-16 rounded-full object-cover border border-black/10 dark:border-white/15 shrink-0" />
+                  <div className="relative">
+                    <img
+                      src={profile.avatarUrl || '/src/assets/images/profile_avatar_user_1797503799438.jpg'}
+                      alt={profile.name}
+                      referrerPolicy="no-referrer"
+                      className="h-16 w-16 rounded-full object-cover border border-black/10 dark:border-white/15 shrink-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setIsChangeProfilePictureOpen(true)}
+                      className="absolute -right-1 -bottom-1 flex items-center justify-center w-8 h-8 rounded-full bg-[#1A56DB] text-white shadow-sm hover:bg-[#1E40AF] cursor-pointer"
+                      aria-label="Change profile picture"
+                    >
+                      <Camera className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                   <div className="min-w-0">
                     <h3 className="font-display text-xl font-semibold tracking-tight text-[#0A0A0B] dark:text-[#F5F6F8] truncate">{profile.name}</h3>
                     <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6] truncate">{profile.email}</p>
@@ -282,7 +336,28 @@ export function ProfileView({
           </div>
         </section>
 
-        <section aria-labelledby="support-section-heading" className="space-y-3">
+          <div className="p-5 sm:p-6 space-y-4">
+            <div>
+              <h3 className="font-display text-base font-semibold text-[#0A0A0B] dark:text-[#F5F6F8]">File Storage</h3>
+              <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6]">Choose where uploaded files and ticket images are stored.</p>
+            </div>
+            <div className="inline-flex items-center gap-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] p-1 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setStorageProvider('firebase')}
+                aria-pressed={storageProvider === 'firebase'}
+                className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${storageProvider === 'firebase' ? 'bg-[#1A56DB] text-white shadow-xs' : 'text-[#646870] dark:text-[#9499A6] hover:text-[#0A0A0B] dark:hover:text-[#F5F6F8]'}`}><span>Firebase Storage</span></button>
+              <button
+                type="button"
+                onClick={() => setStorageProvider('convex')}
+                aria-pressed={storageProvider === 'convex'}
+                className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${storageProvider === 'convex' ? 'bg-[#1A56DB] text-white shadow-xs' : 'text-[#646870] dark:text-[#9499A6] hover:text-[#0A0A0B] dark:hover:text-[#F5F6F8]'}`}><span>Convex DB</span></button>
+              </div>
+              <p className="text-[11px] text-[#646870] dark:text-[#9499A6]">Ticket images and profile pictures are stored using the selected provider.</p>
+            </div>
+          </section>
+
+          <section aria-labelledby="support-section-heading" className="space-y-3">
           <h2 id="support-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Support & help</h2>
 
           <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#14171E] p-5 sm:p-6">
@@ -436,6 +511,17 @@ export function ProfileView({
 
       {isDeleteDialogOpen && (
         <DeleteAccountDialog profile={profile} totalTickets={totalTickets} onCancel={() => setIsDeleteDialogOpen(false)} onConfirmDelete={() => { setIsDeleteDialogOpen(false); onDeleteAccount(); }} />
+      )}
+
+      {isChangeProfilePictureOpen && (
+        <ChangeProfilePictureModal
+          profile={profile}
+          onSuccess={(avatarUrl) => {
+            setProfile({ ...profile, avatarUrl });
+            setIsChangeProfilePictureOpen(false);
+          }}
+          onClose={() => setIsChangeProfilePictureOpen(false)}
+        />
       )}
     </div>
   );

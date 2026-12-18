@@ -1,0 +1,23 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export default defineSchema({
+  tickets: defineTable({
+    eventName: v.string(),
+    eventDate: v.string(),
+    eventTime: v.string(),
+    venue: v.string(),
+    city: v.string(),
+    ticketType: v.string(),
+    ticketHolder: v.string(),
+    bookingReference: v.string(),
+    coverImageUrl: v.optional(v.string()),
+    originalFile: v.optional(v.any()),
+    attended: v.boolean(),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+    isSample: v.optional(v.boolean()),
+  })
+    .index("by_created_at", ["createdAt"])
+    .index("by_event_date", ["eventDate"]),
+});

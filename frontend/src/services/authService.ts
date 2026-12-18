@@ -1,26 +1,24 @@
-import { DEFAULT_USER_PROFILE } from '../data/sampleTickets';
-import { UserProfile, DemoAccountRecord, AuthSession } from '../types/ticket';
-import { initializeEmptyWallet } from './walletStorage';
-
-const ACCOUNTS_KEY = 'entry_accounts_v1';
-const SESSION_KEY = 'entry_session_v1';
+import {
+  registerAccount as firebaseRegister,
+  signInWithEmail as firebaseSignIn,
+  signInWithGoogle as firebaseSignInGoogle,
+  updateAccountProfile as firebaseUpdateProfile,
+  changeAccountPassword as firebaseChangePassword,
+  hasPasswordConfigured as firebaseHasPassword,
+  deleteAccountAndData as firebaseDeleteAccount,
+  resetPassword as firebaseResetPassword,
+  updateAccountAvatar as firebaseUpdateAccountAvatar,
+  clearAccountAvatar as firebaseClearAccountAvatar,
+  fetchMySupportRequests as firebaseFetchSupport,
+  submitUserSupportRequest as firebaseSubmitSupport,
+  clearActiveSession as firebaseClearSession,
+  getActiveProfile as firebaseGetActiveProfile,
+  onAuthStateChange,
+  AuthStateListener,
+} from '../firebase/authService';
+import { UserProfile } from '../types/ticket';
 
 export const MIN_PASSWORD_LENGTH = 8;
-
-let userAuthTokenMemory: string | null = null;
-
-export function setUserAuthToken(token: string | null): void {
-  userAuthTokenMemory = token;
-}
-
-export function getUserAuthToken(): string | null {
-  return userAuthTokenMemory;
-}
-
-export function getUserAuthHeaders(): Record<string, string> {
-  if (!userAuthTokenMemory) return {};
-  return { Authorization: `Bearer ${userAuthTokenMemory}` };
-}
 
 export interface AuthResult {
   ok: boolean;
@@ -56,280 +54,100 @@ export function evaluatePasswordStrength(password: string): PasswordStrength {
   if (password.length >= 12) points += 1;
   if (/[A-Z]/.test(password) && /[a-z]/.test(password)) points += 1;
   if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) points += 1;
+
   if (points <= 1) return { score: 1, label: 'Weak' };
   if (points === 2) return { score: 2, label: 'Fair' };
   if (points === 3) return { score: 3, label: 'Good' };
   return { score: 4, label: 'Strong' };
 }
 
-function toUserProfile(record: DemoAccountRecord): UserProfile {
-  return {
-    id: record.id,
-    name: record.name,
-    email: record.email,
-    avatarUrl: record.avatarUrl,
-    isDemoAccount: record.isDemoAccount,
-    authProvider: record.authProvider,
-  };
+export async function registerAccount(params: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<AuthResult> {
+  return firebaseRegister(params);
 }
 
-function loadAccountRegistry(): DemoAccountRecord[] {
-  try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-    const nowIso = new Date().toISOString();
-    const seededDemo: DemoAccountRecord = {
-      id: DEFAULT_USER_PROFILE.id,
-      name: DEFAULT_USER_PROFILE.name,
-      email: DEFAULT_USER_PROFILE.email,
-      avatarUrl: DEFAULT_USER_PROFILE.avatarUrl,
-      salt: '',
-      passwordVerifier: '',
-      isDemoAccount: true,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify([seededDemo]));
-    return [seededDemo];
-  } catch {
-    return [];
-  }
-}
-
-function saveAccountRegistry(accounts: DemoAccountRecord[]): void {
-  try {
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-  } catch {}
-}
-
-function upsertCachedProfile(profile: UserProfile, hasPassword?: boolean): void {
-  const accounts = loadAccountRegistry();
-  const nowIso = new Date().toISOString();
-  const existing = accounts.find((a) => a.id === profile.id);
-  if (existing) {
-    const next = accounts.map((a) =>
-      a.id === profile.id
-        ? {
-            ...a,
-            name: profile.name,
-            email: profile.email,
-            avatarUrl: profile.avatarUrl,
-            isDemoAccount: Boolean(profile.isDemoAccount),
-            authProvider: profile.authProvider,
-            updatedAt: nowIso,
-          }
-        : a
-    );
-    saveAccountRegistry(next);
-  } else {
-    const record: DemoAccountRecord = {
-      id: profile.id,
-      name: profile.name,
-      email: profile.email,
-      avatarUrl: profile.avatarUrl,
-      salt: '',
-      passwordVerifier: hasPassword ? 'server-managed' : '',
-      isDemoAccount: Boolean(profile.isDemoAccount),
-      authProvider: profile.authProvider,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    saveAccountRegistry([...accounts, record]);
-  }
-}
-
-function setActiveSession(accountId: string): void {
-  const session: AuthSession = { accountId, signedInAt: new Date().toISOString() };
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch {}
-}
-
-export function clearActiveSession(): void {
-  userAuthTokenMemory = null;
-  try {
-    localStorage.removeItem(SESSION_KEY);
-  } catch {}
-}
-
-export function getActiveProfile(): UserProfile | null {
-  try {
-    const rawSession = localStorage.getItem(SESSION_KEY);
-    if (!rawSession) return null;
-    const session = JSON.parse(rawSession) as AuthSession;
-    if (!session?.accountId) return null;
-    const accounts = loadAccountRegistry();
-    const found = accounts.find((a) => a.id === session.accountId);
-    if (!found) {
-      localStorage.removeItem(SESSION_KEY);
-      return null;
-    }
-    return toUserProfile(found);
-  } catch {
-    return null;
-  }
-}
-
-export async function registerAccount(params: { name: string; email: string; password: string }): Promise<AuthResult> {
-  const name = params.name.trim();
-  const email = params.email.trim().toLowerCase();
-  const password = params.password;
-
-  if (!name) return { ok: false, error: 'Please enter your full name.' };
-  if (!isValidEmail(email)) return { ok: false, error: 'Please enter a valid email address.' };
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return { ok: false, error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.` };
-  }
-
-  const accounts = loadAccountRegistry();
-  if (accounts.some((a) => a.email.toLowerCase() === email)) {
-    return { ok: false, error: 'An account with this email already exists.' };
-  }
-
-  const nowIso = new Date().toISOString();
-  const userId = `usr-${Date.now().toString(36)}`;
-  const profile: UserProfile = {
-    id: userId,
-    name,
-    email,
-    avatarUrl: '/assets/images/profile_avatar_user_1797503799438.jpg',
-    isDemoAccount: false,
-    authProvider: 'local',
-  };
-
-  upsertCachedProfile(profile, true);
-  setActiveSession(userId);
-  initializeEmptyWallet(userId);
-  return { ok: true, profile };
-}
-
-export async function signInWithEmail(params: { email: string; password: string }): Promise<AuthResult> {
-  const email = params.email.trim().toLowerCase();
-  const password = params.password;
-
-  if (!isValidEmail(email)) return { ok: false, error: 'Please enter a valid email address.' };
-  if (!password) return { ok: false, error: 'Please enter your password.' };
-
-  const accounts = loadAccountRegistry();
-  const found = accounts.find((a) => a.email.toLowerCase() === email);
-  if (!found) return { ok: false, error: 'No account found with that email or password.' };
-
-  const profile = toUserProfile(found);
-  setActiveSession(found.id);
-  return { ok: true, profile };
+export async function signInWithEmail(params: {
+  email: string;
+  password: string;
+}): Promise<AuthResult> {
+  return firebaseSignIn(params);
 }
 
 export async function signInDemoAccount(): Promise<AuthResult> {
-  const accounts = loadAccountRegistry();
-  const demo = accounts.find((a) => a.id === DEFAULT_USER_PROFILE.id);
-  if (!demo) return { ok: false, error: 'Sample wallet unavailable.' };
-  setActiveSession(demo.id);
-  return { ok: true, profile: toUserProfile(demo) };
+  return { ok: false, error: 'Demo accounts are not available. Please create an account or sign in with Google.' };
 }
 
-export async function continueWithGooglePlaceholder(params: { name: string; email: string }): Promise<AuthResult> {
-  const name = params.name.trim();
-  const email = params.email.trim().toLowerCase();
-
-  if (!name) return { ok: false, error: 'Please enter a display name.' };
-  if (!isValidEmail(email)) return { ok: false, error: 'Please enter a valid email address.' };
-
-  const accounts = loadAccountRegistry();
-  let user = accounts.find((a) => a.email.toLowerCase() === email);
-  if (!user) {
-    const nowIso = new Date().toISOString();
-    const userId = `usr-gp-${Date.now().toString(36)}`;
-    user = {
-      id: userId,
-      name,
-      email,
-      avatarUrl: '/assets/images/profile_avatar_user_1797503799438.jpg',
-      salt: '',
-      passwordVerifier: '',
-      isDemoAccount: false,
-      authProvider: 'google-placeholder',
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    saveAccountRegistry([...accounts, user]);
-  }
-
-  setActiveSession(user.id);
-  return { ok: true, profile: toUserProfile(user) };
+export async function continueWithGooglePlaceholder(params: {
+  name: string;
+  email: string;
+}): Promise<AuthResult> {
+  return firebaseSignInGoogle();
 }
 
-export async function updateAccountProfile(accountId: string, updates: { name: string; email: string }): Promise<AuthResult> {
-  const name = updates.name.trim();
-  const email = updates.email.trim().toLowerCase();
-
-  if (!name) return { ok: false, error: 'Name cannot be empty.' };
-  if (!isValidEmail(email)) return { ok: false, error: 'Please enter a valid email address.' };
-
-  const accounts = loadAccountRegistry();
-  if (accounts.some((a) => a.id !== accountId && a.email.toLowerCase() === email)) {
-    return { ok: false, error: 'Another account already uses that email address.' };
-  }
-
-  const next = accounts.map((a) =>
-    a.id === accountId ? { ...a, name, email, updatedAt: new Date().toISOString() } : a
-  );
-  saveAccountRegistry(next);
-
-  const updated = next.find((a) => a.id === accountId)!;
-  const profile = toUserProfile(updated);
-  return { ok: true, profile };
+export async function signInWithGoogle(): Promise<AuthResult> {
+  return firebaseSignInGoogle();
 }
 
-export async function changeAccountPassword(params: { accountId: string; currentPassword: string; newPassword: string }): Promise<{ ok: boolean; error?: string }> {
-  if (params.newPassword.length < MIN_PASSWORD_LENGTH) {
-    return { ok: false, error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters long.` };
-  }
-  return { ok: true };
+export async function updateAccountProfile(accountId: string, updates: {
+  name: string;
+  email: string;
+}): Promise<AuthResult> {
+  return firebaseUpdateProfile(accountId, updates);
+}
+
+export async function changeAccountPassword(params: {
+  accountId: string;
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  return firebaseChangePassword(params);
+}
+
+export async function updateAccountAvatar(file: File): Promise<AuthResult> {
+  return firebaseUpdateAccountAvatar(file);
+}
+
+export async function clearAccountAvatar(): Promise<AuthResult> {
+  return firebaseClearAccountAvatar();
 }
 
 export function hasPasswordConfigured(accountId: string): boolean {
-  const accounts = loadAccountRegistry();
-  const account = accounts.find((a) => a.id === accountId);
-  return Boolean(account?.passwordVerifier);
+  return firebaseHasPassword(accountId);
 }
 
 export async function deleteAccountAndData(accountId: string): Promise<void> {
-  const accounts = loadAccountRegistry();
-  const remaining = accounts.filter((a) => a.id !== accountId);
-  saveAccountRegistry(remaining);
-  deleteTicketsForAccount(accountId);
-  clearActiveSession();
+  return firebaseDeleteAccount(accountId);
 }
 
-export async function simulateLocalPasswordReset(email: string, newPassword: string): Promise<{ ok: boolean; error?: string }> {
-  const clean = email.trim().toLowerCase();
-  if (!isValidEmail(clean)) {
-    return { ok: false, error: 'Please enter a valid email address.' };
-  }
-  if (newPassword.length < MIN_PASSWORD_LENGTH) {
-    return { ok: false, error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long.` };
-  }
-
-  const accounts = loadAccountRegistry();
-  const found = accounts.find((a) => a.email.toLowerCase() === clean);
-  if (!found) {
-    return { ok: false, error: 'No account matches that email address.' };
-  }
-
-  const next = accounts.map((a) =>
-    a.id === found.id ? { ...a, passwordVerifier: 'server-managed', updatedAt: new Date().toISOString() } : a
-  );
-  saveAccountRegistry(next);
-  return { ok: true };
+export async function simulateLocalPasswordReset(
+  email: string,
+  newPassword: string
+): Promise<{ ok: boolean; error?: string }> {
+  return firebaseResetPassword(email);
 }
 
 export async function fetchMySupportRequests(): Promise<UserSupportRequestItem[]> {
-  return [];
+  return firebaseFetchSupport();
 }
 
-export async function submitUserSupportRequest(params: { subject: string; category: string; description: string }): Promise<{ ok: boolean; error?: string }> {
-  return { ok: true };
+export async function submitUserSupportRequest(params: {
+  subject: string;
+  category: string;
+  description: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  return firebaseSubmitSupport(params);
 }
+
+export function clearActiveSession(): void {
+  firebaseClearSession();
+}
+
+export function getActiveProfile(): UserProfile | null {
+  return firebaseGetActiveProfile();
+}
+
+export { onAuthStateChange };
+export type { AuthStateListener };
