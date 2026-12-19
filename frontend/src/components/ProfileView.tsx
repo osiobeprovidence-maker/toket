@@ -336,6 +336,7 @@ export function ProfileView({
           </div>
         </section>
 
+          <section aria-label="File storage" className="space-y-3">
           <div className="p-5 sm:p-6 space-y-4">
             <div>
               <h3 className="font-display text-base font-semibold text-[#0A0A0B] dark:text-[#F5F6F8]">File Storage</h3>

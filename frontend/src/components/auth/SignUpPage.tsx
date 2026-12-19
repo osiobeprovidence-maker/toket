@@ -20,7 +20,7 @@ interface SignUpFieldErrors {
 }
 
 export function SignUpPage({ onSuccess, onNavigateHome, onNavigateSignIn, onNavigateRoute }: SignUpPageProps) {
-  const [authMethod, setAuthMethod] = useState<'google' | 'email'>('google');
+  const [authMethod, setAuthMethod] = useState<'google' | 'email'>('email');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -152,7 +152,7 @@ export function SignUpPage({ onSuccess, onNavigateHome, onNavigateSignIn, onNavi
               <button type="submit" disabled={isSubmitting} className="w-full min-h-[48px] inline-flex items-center justify-center rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-white transition-colors cursor-pointer">{isSubmitting ? 'Creating account...' : 'Create account with Email'}</button>
             </form>
           </div>
-        )}
+        ) : null}
 
         <p className="mt-6 text-center text-sm text-[#646870] dark:text-[#9499A6]">Already have an account? <a href="/signin" onClick={(e) => { e.preventDefault(); onNavigateSignIn(); }} className="font-semibold text-[#1A56DB] dark:text-[#60A5FA] hover:underline">Sign in</a></p>
       </div>

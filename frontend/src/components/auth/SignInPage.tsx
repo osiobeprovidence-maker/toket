@@ -24,7 +24,7 @@ export function SignInPage({
   onNavigateForgotPassword,
   onOpenWallet,
 }: SignInPageProps) {
-  const [authMethod, setAuthMethod] = useState<'google' | 'email'>('google');
+  const [authMethod, setAuthMethod] = useState<'google' | 'email'>('email');
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
