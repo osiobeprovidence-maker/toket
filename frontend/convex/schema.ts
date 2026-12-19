@@ -2,6 +2,9 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  avatars: defineTable({ owner: v.string(), storageId: v.id("_storage") })
+    .index("by_owner", ["owner"])
+    .index("by_storage", ["storageId"]),
   tickets: defineTable({
     eventName: v.string(),
     eventDate: v.string(),

@@ -11,12 +11,32 @@ import {
   GoogleAuthProvider,
   type User,
 } from 'firebase/auth';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { auth, storage } from './config';
+import { makeFunctionReference } from 'convex/server';
+import { convex } from '../convex/client';
+import { auth } from './config';
 import { AuthResult, UserProfile } from '../types/ticket';
 
 const MIN_PASSWORD_LENGTH = 8;
 const googleProvider = new GoogleAuthProvider();
+
+async function prepareAvatar(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not resize the profile picture.');
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob(
+      blob => blob ? resolve(blob) : reject(new Error('Could not prepare the profile picture.')),
+      'image/webp', 0.82,
+    ));
+  } finally {
+    bitmap.close();
+  }
+}
 
 export function userToProfile(user: User): UserProfile {
   const provider = user.providerData[0]?.providerId || 'password';
@@ -175,14 +195,20 @@ export async function updateAccountAvatar(file: File): Promise<AuthResult> {
   }
 
   try {
-    const storageRef = ref(storage, `profile_avatars/${user.uid}/${Date.now()}_${file.name}`);
-    await uploadBytes(storageRef, file);
-    const downloadUrl = await getDownloadURL(storageRef);
-
+    const avatar = await prepareAvatar(file);
+    const uploadUrl = await convex.mutation(makeFunctionReference<"mutation">("avatars:generateUploadUrl"), {});
+    const response = await fetch(uploadUrl, {
+      method: "POST",
+      headers: { "Content-Type": avatar.type },
+      body: avatar,
+    });
+    if (!response.ok) throw new Error("Upload failed.");
+    const { storageId } = await response.json();
+    const downloadUrl = await convex.mutation(makeFunctionReference<"mutation">("avatars:save"), { storageId }) as string;
     await updateProfile(user, { photoURL: downloadUrl });
     return { ok: true, profile: userToProfile(user) };
-  } catch (err: any) {
-    return { ok: false, error: err.message || 'Could not upload profile picture.' };
+  } catch (err: unknown) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not upload profile picture." };
   }
 }
 
