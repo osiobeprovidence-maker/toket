@@ -6,6 +6,7 @@ import { AuthResult, changeAccountPassword, clearAccountAvatar, evaluatePassword
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { LogoutConfirmDialog } from './LogoutConfirmDialog';
 import { ChangeProfilePictureModal } from './ChangeProfilePictureModal';
+import { AccountPasswordSettings } from './auth/AccountPasswordSettings';
 import { AdminAccessButton } from './admin/SecureAdminConsole';
 
 interface ProfileViewProps {
@@ -434,62 +435,7 @@ export function ProfileView({
           <h2 id="account-actions-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Account actions</h2>
 
           <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#14171E] divide-y divide-black/[0.06] dark:divide-white/[0.07]">
-            <div className="p-5 sm:p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-display text-base font-semibold text-[#0A0A0B] dark:text-[#F5F6F8]">Change password</h3>
-                  <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6]">Demo-only local password update for this browser account.</p>
-                </div>
-                <button type="button" onClick={() => { setIsChangePasswordOpen((prev) => !prev); setPasswordError(null); setPasswordSuccess(null); }} className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-black/[0.1] dark:border-white/[0.12] px-4 py-2 text-xs font-medium text-[#0A0A0B] dark:text-[#F5F6F8] hover:bg-black/[0.03] dark:hover:bg-white/[0.05] transition-colors self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer"><KeyRound className="h-3.5 w-3.5" aria-hidden="true" /><span>{isChangePasswordOpen ? 'Close' : passwordExists ? 'Change password' : 'Set local password'}</span></button>
-              </div>
-
-              {isChangePasswordOpen && (
-                <form onSubmit={handlePasswordSubmit} noValidate className="mt-5 pt-5 border-t border-black/[0.06] dark:border-white/[0.07] space-y-4 animate-fade-in">
-                  {passwordError && (
-                    <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-300"><AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" /><span>{passwordError}</span></div>
-                  )}
-                  {passwordSuccess && (
-                    <div role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-800 dark:text-emerald-200"><CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" /><span>{passwordSuccess}</span></div>
-                  )}
-
-                  {passwordExists && (
-                    <div>
-                      <label htmlFor="profile-current-password" className={labelBase}>Current password</label>
-                      <input id="profile-current-password" type={showPasswords ? 'text' : 'password'} autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101319] px-3.5 py-2.5 text-sm text-[#0A0A0B] dark:text-[#F5F6F8] focus:border-[#1A56DB] dark:focus:border-[#3B82F6] focus:outline-none" />
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label htmlFor="profile-new-password" className={labelBase}>New password</label>
-                      <div className="relative">
-                        <input id="profile-new-password" type={showPasswords ? 'text' : 'password'} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} placeholder={`Min ${MIN_PASSWORD_LENGTH} characters`} className="w-full min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101319] pl-3.5 pr-11 py-2.5 text-sm text-[#0A0A0B] dark:text-[#F5F6F8] focus:border-[#1A56DB] dark:focus:border-[#3B82F6] focus:outline-none" />
-                        <button type="button" onClick={() => setShowPasswords((prev) => !prev)} aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'} className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg text-[#646870] hover:text-[#0A0A0B] dark:text-[#9499A6] dark:hover:text-[#F5F6F8] cursor-pointer">{showPasswords ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}</button>
-                      </div>
-                    </div>
-                    <div>
-                      <label htmlFor="profile-confirm-new-password" className={labelBase}>Confirm new password</label>
-                      <input id="profile-confirm-new-password" type={showPasswords ? 'text' : 'password'} autoComplete="new-password" value={confirmNewPassword} onChange={(e) => setConfirmNewPassword(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#101319] px-3.5 py-2.5 text-sm text-[#0A0A0B] dark:text-[#F5F6F8] focus:border-[#1A56DB] dark:focus:border-[#3B82F6] focus:outline-none" />
-                    </div>
-                  </div>
-
-                  {newPassword.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {[1, 2, 3, 4].map((segment) => (
-                          <div key={segment} className={`h-1 rounded-full transition-colors ${passwordStrength.score >= segment ? strengthBarColor : 'bg-black/[0.08] dark:bg-white/[0.1]'}`} />
-                        ))}
-                      </div>
-                      <p className="text-[11px] text-[#646870] dark:text-[#9499A6]">Password strength: {passwordStrength.label}</p>
-                    </div>
-                  )}
-
-                  <div className="flex justify-end">
-                    <button type="submit" disabled={isSavingPassword} className="min-h-[44px] rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] disabled:opacity-60 px-4 py-2 text-xs font-semibold text-white transition-colors cursor-pointer">{isSavingPassword ? 'Updating...' : 'Save local password'}</button>
-                  </div>
-                </form>
-              )}
-            </div>
+            <AccountPasswordSettings />
 
             <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>

@@ -8,7 +8,16 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
+import type * as avatars from "../avatars.js";
+import type * as crons from "../crons.js";
+import type * as http from "../http.js";
+import type * as mobileAuth from "../mobileAuth.js";
+import type * as mobileExchange from "../mobileExchange.js";
+import type * as notifications from "../notifications.js";
+import type * as push from "../push.js";
 import type * as tickets from "../tickets.js";
+import type * as wallet from "../wallet.js";
 
 import type {
   ApiFromModules,
@@ -17,7 +26,16 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
+  avatars: typeof avatars;
+  crons: typeof crons;
+  http: typeof http;
+  mobileAuth: typeof mobileAuth;
+  mobileExchange: typeof mobileExchange;
+  notifications: typeof notifications;
+  push: typeof push;
   tickets: typeof tickets;
+  wallet: typeof wallet;
 }>;
 
 /**
