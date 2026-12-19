@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, ChevronDown, FileText, QrCode, Upload } from 'lucide-react';
+import { ArrowRight, ChevronDown, Download, FileText, QrCode, Upload } from 'lucide-react';
 import { LandingNavbar } from './LandingNavbar';
 import { FeatureVisualHistory, FeatureVisualImport, FeatureVisualReady, FeatureVisualWallet, HeroWalletMockup, ProductShowcaseMockup, ShowcaseTabId } from './LandingMockups';
 
@@ -47,6 +47,8 @@ export function LandingPage({ onGetStarted, onSignIn, onNavigateRoute }: Landing
                 <button type="button" onClick={onGetStarted} className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] px-6 py-3 text-sm font-semibold text-white transition-colors cursor-pointer"><span>Get started</span><ArrowRight className="h-4 w-4" aria-hidden="true" /></button>
 
                 <a href="#how-it-works" className="min-h-[48px] inline-flex items-center justify-center rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#14171E] hover:bg-black/[0.03] dark:hover:bg-white/[0.05] px-5 py-3 text-sm font-medium text-[#0A0A0B] dark:text-[#F5F6F8] transition-colors">See how it works</a>
+
+                <a href="/downloads/Tocket.apk" download="Tocket.apk" className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-black/[0.1] dark:border-white/[0.12] bg-white dark:bg-[#14171E] hover:bg-black/[0.03] dark:hover:bg-white/[0.05] px-5 py-3 text-sm font-semibold text-[#0A0A0B] dark:text-[#F5F6F8] transition-colors"><Download className="h-4 w-4" aria-hidden="true" />Download Android APK</a>
               </div>
 
               <p className="mt-5 text-xs font-medium text-[#646870] dark:text-[#9499A6]">Your personal space for tickets, passes and event memories.</p>
