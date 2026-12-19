@@ -105,7 +105,7 @@ export function SecureAdminConsole({ onNavigateHome }: { onNavigateHome: () => v
             </button>
           ))}
         </nav>
-        <p className="mt-6 px-2 text-xs text-slate-400">riderezzy@gmail.com · Super Admin</p>
+        <p className="mt-6 px-2 text-xs text-slate-400">{auth.currentUser?.email} · Super Admin</p>
       </aside>
       <main className="min-w-0 flex-1 p-4 sm:p-8">
         <header className="mb-6 flex items-center justify-between gap-3">
