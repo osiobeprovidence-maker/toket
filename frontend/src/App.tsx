@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useConvexAuth, useQuery } from 'convex/react';
+import { makeFunctionReference } from 'convex/server';
 import { X } from 'lucide-react';
 import {
   DisplayPreferences,
@@ -53,8 +55,13 @@ import { AdminConsole } from './components/admin/AdminShell';
 type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/admin' | '/privacy' | '/terms';
 
 export default function App() {
+  const { isAuthenticated } = useConvexAuth();
+  const storedAvatar = useQuery(makeFunctionReference<"query">("avatars:get"), isAuthenticated ? {} : 'skip') as string | null | undefined;
   const [route, setRoute] = useState<AppRoute>(() => resolveRouteFromPathname(window.location.pathname));
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  useEffect(() => {
+    if (storedAvatar) setProfile(current => current && current.avatarUrl !== storedAvatar ? { ...current, avatarUrl: storedAvatar } : current);
+  }, [storedAvatar, profile?.id]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [authInitialized, setAuthInitialized] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());

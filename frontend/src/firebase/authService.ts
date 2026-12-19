@@ -205,8 +205,7 @@ export async function updateAccountAvatar(file: File): Promise<AuthResult> {
     if (!response.ok) throw new Error("Upload failed.");
     const { storageId } = await response.json();
     const downloadUrl = await convex.mutation(makeFunctionReference<"mutation">("avatars:save"), { storageId }) as string;
-    await updateProfile(user, { photoURL: downloadUrl });
-    return { ok: true, profile: userToProfile(user) };
+    return { ok: true, profile: { ...userToProfile(user), avatarUrl: downloadUrl } };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not upload profile picture." };
   }
@@ -217,8 +216,9 @@ export async function clearAccountAvatar(): Promise<AuthResult> {
   if (!user) return { ok: false, error: 'No active account.' };
 
   try {
-    await updateProfile(user, { photoURL: null });
-    return { ok: true, profile: userToProfile(user) };
+    await convex.mutation(makeFunctionReference<"mutation">("avatars:clear"), {});
+    await updateProfile(user, { photoURL: null }).catch(() => {});
+    return { ok: true, profile: { ...userToProfile(user), avatarUrl: '' } };
   } catch (err: any) {
     return { ok: false, error: err.message || 'Could not remove profile picture.' };
   }

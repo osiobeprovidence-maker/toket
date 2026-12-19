@@ -1,5 +1,28 @@
-import { mutationGeneric } from "convex/server";
+import { mutationGeneric, queryGeneric } from "convex/server";
 import { v } from "convex/values";
+
+export const get = queryGeneric({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const avatar = await ctx.db.query("avatars").withIndex("by_owner", q => q.eq("owner", identity.tokenIdentifier)).first();
+    return avatar ? await ctx.storage.getUrl(avatar.storageId) : null;
+  },
+});
+
+export const clear = mutationGeneric({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Sign in first.");
+    const avatar = await ctx.db.query("avatars").withIndex("by_owner", q => q.eq("owner", identity.tokenIdentifier)).first();
+    if (avatar) {
+      await ctx.db.delete(avatar._id);
+      await ctx.storage.delete(avatar.storageId);
+    }
+  },
+});
 
 export const generateUploadUrl = mutationGeneric({
   args: {},
