@@ -45,6 +45,7 @@ import { SignUpPage } from './components/auth/SignUpPage';
 import { ForgotPasswordPage } from './components/auth/ForgotPasswordPage';
 import { Navigation } from './components/Navigation';
 import { TicketsHome } from './components/TicketsHome';
+import { NotificationInbox } from './components/NotificationInbox';
 import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
 import { ImportTicketModal } from './components/ImportTicketModal';
@@ -467,6 +468,7 @@ export default function App() {
             />
           )}
 
+          {effectiveSection === NavSection.Inbox && <NotificationInbox />}
           {effectiveSection === NavSection.History && (
             <HistoryView tickets={tickets} onSelectTicket={handleOpenTicketDetails} onToggleAttended={handleToggleAttended} />
           )}

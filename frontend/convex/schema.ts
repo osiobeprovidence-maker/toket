@@ -2,6 +2,9 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  notificationPrefs: defineTable({ owner: v.string(), zone: v.string() }).index("by_owner", ["owner"]),
+  pushSubscriptions: defineTable({ owner: v.string(), endpoint: v.string(), p256dh: v.string(), auth: v.string() }).index("by_owner", ["owner"]).index("by_endpoint", ["endpoint"]),
+  eventNotifications: defineTable({ owner: v.string(), ticketId: v.string(), eventDate: v.string(), title: v.string(), body: v.string(), read: v.boolean() }).index("by_owner", ["owner"]).index("by_event", ["owner", "ticketId", "eventDate"]),
   walletTickets: defineTable({
     owner: v.string(),
     ticketId: v.string(),
