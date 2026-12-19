@@ -3,51 +3,67 @@ package app.tocket.tocketapk
 import android.app.Activity
 import android.content.Intent
 import android.provider.OpenableColumns
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
+  private var deviceChannel: MethodChannel? = null
+  private var permissionPending: MethodChannel.Result? = null
   private var pending: MethodChannel.Result? = null
   private var googlePending: MethodChannel.Result? = null
   private var googleVerifier: String? = null
-  private fun key(): SecretKey {
-    val ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null)
-    val existing = ks.getKey("tocket_session", null) as? SecretKey
-    if (existing != null) return existing
-    val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-    gen.init(KeyGenParameterSpec.Builder("tocket_session", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-      .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-    return gen.generateKey()
-  }
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
-    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.tocket/device").setMethodCallHandler { call, result ->
-      val prefs = getSharedPreferences("secure_session", MODE_PRIVATE)
+    deviceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.tocket/device")
+    deviceChannel!!.setMethodCallHandler { call, result ->
       try {
         when (call.method) {
-          "saveSession" -> {
-            val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key())
-            val encrypted = c.doFinal((call.arguments as String).toByteArray(Charsets.UTF_8))
-            prefs.edit().putString("value", Base64.encodeToString(c.iv + encrypted, Base64.NO_WRAP)).apply(); result.success(true)
+          "notificationStatus" -> {
+            val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+            result.success(ReminderStore.enabled(this) && nm.areNotificationsEnabled())
           }
-          "loadSession" -> {
-            val value = prefs.getString("value", null)
-            if (value == null) result.success(null) else {
-              val bytes = Base64.decode(value, Base64.NO_WRAP)
-              val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0,12)))
-              result.success(String(c.doFinal(bytes.copyOfRange(12,bytes.size)), Charsets.UTF_8))
+          "requestNotifications" -> {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+              if (permissionPending != null) result.error("busy", "Permission request is already open", null)
+              else { permissionPending = result; requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 702) }
+            } else {
+              val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+              ReminderStore.setEnabled(this, nm.areNotificationsEnabled()); result.success(nm.areNotificationsEnabled())
             }
           }
-          "clearSession" -> { prefs.edit().clear().apply(); result.success(true) }
+          "disableNotifications" -> { ReminderStore.clear(this); result.success(true) }
+          "syncReminders" -> {
+            if (ReminderStore.enabled(this)) {
+              ReminderStore.syncActive(this, call.arguments as String)
+              ReminderSyncJob.schedule(this)
+            }
+            result.success(true)
+          }
+          "clearReminders" -> { ReminderStore.clear(this); result.success(true) }
+          "testNotification" -> {
+            if (ReminderStore.enabled(this)) {
+              sendBroadcast(Intent(this, ReminderReceiver::class.java).apply {
+                putExtra("key", "test-" + System.currentTimeMillis())
+                putExtra("title", "Tocket notifications are on")
+                putExtra("body", "Your event reminders will appear here.")
+              })
+            }
+            result.success(true)
+          }
+          "notificationSettings" -> {
+            val i = if (android.os.Build.VERSION.SDK_INT >= 26) Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+              else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName))
+            startActivity(i); result.success(true)
+          }
+          "loadPreferences" -> result.success(getSharedPreferences("display_preferences", MODE_PRIVATE).getString("value", null))
+          "savePreferences" -> { getSharedPreferences("display_preferences", MODE_PRIVATE).edit().putString("value", call.arguments as String).apply(); result.success(true) }
+          "takeOpenInbox" -> { val open = intent.getBooleanExtra("openInbox", false); intent.removeExtra("openInbox"); result.success(open) }
+          "openProfileWeb" -> { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://tocket.vercel.app/profile"))); result.success(true) }
+          "saveSession" -> { SessionVault.write(this, call.arguments as String); result.success(true) }
+          "loadSession" -> result.success(SessionVault.read(this))
+          "clearSession" -> { SessionVault.clear(this); result.success(true) }
           "googleSignIn" -> {
             if (googlePending != null) { result.error("busy", "Sign-in is already open", null) } else {
               val random = ByteArray(32); java.security.SecureRandom().nextBytes(random)
@@ -75,6 +91,11 @@ class MainActivity : FlutterActivity() {
   }
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.getBooleanExtra("openInbox", false)) {
+      deviceChannel?.invokeMethod("openInbox", null)
+      intent.removeExtra("openInbox")
+    }
     val uri = intent.data ?: return
     if (uri.scheme != "tocket" || uri.host != "auth") return
     val code = uri.getQueryParameter("code")
@@ -82,6 +103,14 @@ class MainActivity : FlutterActivity() {
     googlePending = null; googleVerifier = null
     if (code != null && code.matches(Regex("[a-f0-9]{64}")) && verifier != null) callback?.success(mapOf("code" to code, "verifier" to verifier))
     else callback?.error("cancelled", "Sign-in cancelled. Please try again.", null)
+  }
+  override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == 702) {
+      val allowed = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+      ReminderStore.setEnabled(this, allowed)
+      permissionPending?.success(allowed); permissionPending = null
+    }
   }
   override fun onResume() {
     super.onResume()
