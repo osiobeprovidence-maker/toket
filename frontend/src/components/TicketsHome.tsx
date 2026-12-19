@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, Ticket as TicketIcon, X } from 'lucide-react';
+import { useQuery } from 'convex/react';
+import { makeFunctionReference } from 'convex/server';
+import { Bell, Plus, Search, Ticket as TicketIcon, X } from 'lucide-react';
 import { Ticket, UserProfile } from '../types/ticket';
 import { isUpcomingEvent } from '../utils/dateUtils';
 import { TicketCard } from './TicketCard';
@@ -11,6 +13,7 @@ interface TicketsHomeProps {
   onSelectTicket: (ticket: Ticket) => void;
   onOpenAddTicket: () => void;
   onOpenProfile: () => void;
+  onOpenInbox: () => void;
 }
 
 export function TicketsHome({
@@ -20,7 +23,10 @@ export function TicketsHome({
   onSelectTicket,
   onOpenAddTicket,
   onOpenProfile,
+  onOpenInbox,
 }: TicketsHomeProps) {
+  const notices = useQuery(makeFunctionReference<'query'>('notifications:list')) as { read: boolean }[] | undefined;
+  const unread = notices?.filter(n => !n.read).length ?? 0;
   const [searchQuery, setSearchQuery] = useState('');
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -69,6 +75,10 @@ export function TicketsHome({
         <div className="flex items-center gap-3 shrink-0">
           <button type="button" onClick={onOpenAddTicket} className="md:hidden min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-[#1A56DB] dark:bg-[#2563EB] px-3.5 py-2 text-sm font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer">
             <Plus className="h-4 w-4" aria-hidden="true" /><span>Add Ticket</span>
+          </button>
+          <button type="button" onClick={onOpenInbox} aria-label={unread ? 'Notifications, ' + unread + ' unread' : 'Notifications'} title="Notifications" className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[#646870] dark:text-[#9499A6] hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] cursor-pointer">
+            <Bell className="h-5 w-5" aria-hidden="true" />
+            {unread > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[#2563EB]" aria-hidden="true" />}
           </button>
           <button type="button" onClick={onOpenProfile} aria-label={`Open profile for ${profile.name}`} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] cursor-pointer">
             <img src={profile.avatarUrl} alt={profile.name} referrerPolicy="no-referrer" className="h-9 w-9 rounded-full object-cover border border-black/10 dark:border-white/15" />

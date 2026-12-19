@@ -465,6 +465,7 @@ export default function App() {
               onSelectTicket={handleOpenTicketDetails}
               onOpenAddTicket={() => setIsImportOpen(true)}
               onOpenProfile={() => handleWalletNav(NavSection.Profile)}
+              onOpenInbox={() => handleWalletNav(NavSection.Inbox)}
             />
           )}
 

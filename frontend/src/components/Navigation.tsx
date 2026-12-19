@@ -1,4 +1,4 @@
-import { Bell, Clock, LogOut, Plus, Ticket as TicketIcon, User } from 'lucide-react';
+import { Clock, LogOut, Plus, Ticket as TicketIcon, User } from 'lucide-react';
 import { NavSection, UserProfile } from '../types/ticket';
 
 interface NavigationProps {
@@ -22,7 +22,6 @@ export function Navigation({
 }: NavigationProps) {
   const navItems = [
     { id: NavSection.Tickets, label: 'Tickets', icon: TicketIcon, count: upcomingCount },
-    { id: NavSection.Inbox, label: 'Inbox', icon: Bell, count: undefined },
     { id: NavSection.History, label: 'History', icon: Clock, count: pastCount },
     { id: NavSection.Profile, label: 'Profile', icon: User, count: undefined },
   ];
@@ -71,7 +70,7 @@ export function Navigation({
       </aside>
 
       <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0F1116]/95 backdrop-blur-md">
-        <div className="grid grid-cols-4 h-14 max-w-lg mx-auto">
+        <div className="grid grid-cols-3 h-14 max-w-lg mx-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
