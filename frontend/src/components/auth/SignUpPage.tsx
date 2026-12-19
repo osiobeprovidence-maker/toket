@@ -3,7 +3,7 @@ import { AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { UserProfile } from '../../types/ticket';
 import { evaluatePasswordStrength, isValidEmail, MIN_PASSWORD_LENGTH, registerAccount, signInWithGoogle } from '../../services/authService';
 import { AuthLayout } from './AuthLayout';
-import { GoogleLogoMark } from './GooglePlaceholderModal';
+import { AuthMethodBack, AuthMethodPicker } from './AuthMethodPicker';
 
 interface SignUpPageProps {
   onSuccess: (profile: UserProfile) => void;
@@ -20,7 +20,7 @@ interface SignUpFieldErrors {
 }
 
 export function SignUpPage({ onSuccess, onNavigateHome, onNavigateSignIn, onNavigateRoute }: SignUpPageProps) {
-  const [authMethod, setAuthMethod] = useState<'google' | 'email'>('email');
+  const [authMethod, setAuthMethod] = useState<'options' | 'email'>('options');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -85,21 +85,15 @@ export function SignUpPage({ onSuccess, onNavigateHome, onNavigateSignIn, onNavi
           <div role="alert" className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-3.5 py-3 text-xs leading-relaxed text-red-700 dark:text-red-300"><AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" /><span>{formError}</span></div>
         )}
 
-        {/* Sign-up Method Selector */}
-        <div className="mt-6 flex items-center gap-2 rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#101319] p-1">
-          <button
-            type="button"
-            onClick={() => setAuthMethod('email')}
-            className={`flex-1 min-h-[44px] rounded-lg px-3 py-2 text-sm font-medium transition-colors ${authMethod === 'email' ? 'bg-[#1A56DB] text-white' : 'text-[#646870] dark:text-[#9499A6] hover:bg-black/[0.03] dark:hover:bg-white/[0.05]'}`}
-          >
-            Email
-          </button>
-        </div>
-
-        {/* Always show Google button */}
-        <div className="mt-5">
-          <button type="button" disabled={isGoogleSubmitting} onClick={handleGoogleSignIn} className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 rounded-xl border border-black/[0.12] dark:border-white/[0.14] bg-white dark:bg-[#101319] hover:bg-black/[0.03] dark:hover:bg-white/[0.05] px-4 py-2.5 text-sm font-medium text-[#0A0A0B] dark:text-[#F5F6F8] transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none"><GoogleLogoMark className="h-4 w-4 shrink-0" /><span>{isGoogleSubmitting ? 'Signing in...' : 'Continue with Google'}</span></button>
-        </div>
+        {authMethod === 'options' ? (
+          <AuthMethodPicker
+            onEmail={() => setAuthMethod('email')}
+            onGoogle={handleGoogleSignIn}
+            googlePending={isGoogleSubmitting}
+          />
+        ) : (
+          <AuthMethodBack onBack={() => setAuthMethod('options')} />
+        )}
 
         {authMethod === 'email' ? (
           <div className="mt-5">
