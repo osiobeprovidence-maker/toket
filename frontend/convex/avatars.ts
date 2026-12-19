@@ -41,6 +41,8 @@ export const save = mutationGeneric({
     if (!metadata || !["image/jpeg", "image/png", "image/webp"].includes(metadata.contentType ?? "") || metadata.size > 5 * 1024 * 1024) {
       throw new Error("Invalid profile picture.");
     }
+    const ticketFile = await ctx.db.query("walletTickets").withIndex("by_storage", q => q.eq("storageId", storageId)).first();
+    if (ticketFile) throw new Error("Ticket files cannot be used as profile pictures.");
     const existing = await ctx.db.query("avatars").withIndex("by_storage", q => q.eq("storageId", storageId)).first();
     if (existing && existing.owner !== identity.tokenIdentifier) throw new Error("File belongs to another account.");
     const url = await ctx.storage.getUrl(storageId);

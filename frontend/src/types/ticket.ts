@@ -25,6 +25,7 @@ export interface UploadedFileData {
   size: number;
   dataUrl?: string;
   isSessionOnly?: boolean;
+  storageId?: string;
 }
 
 export interface Ticket {

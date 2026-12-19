@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
+import { getCloudTicketFile, migrationKey, removeCloudTicket, saveCloudTicket, walletListRef } from './services/cloudWallet';
+import { createSampleTickets } from './data/sampleTickets';
 import { X } from 'lucide-react';
 import {
   DisplayPreferences,
@@ -67,6 +69,43 @@ export default function App() {
     if (storedAvatar) setProfile(current => current && current.avatarUrl !== storedAvatar ? { ...current, avatarUrl: storedAvatar } : current);
   }, [storedAvatar, profile?.id]);
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const cloudWallet = useQuery(walletListRef, isAuthenticated && profile?.id ? {} : 'skip') as { subject: string; tickets: Ticket[] } | null | undefined;
+  const [readyOwner, setReadyOwner] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState('');
+  const [migrationAttempt, setMigrationAttempt] = useState(0);
+  const migrating = useRef<string | null>(null);
+  const [filePreview, setFilePreview] = useState<{ ticketId: string; storageId: string; url: string } | null>(null);
+  useEffect(() => {
+    if (!profile?.id) {
+      migrating.current = null;
+      setReadyOwner(null);
+      setSyncError('');
+      return;
+    }
+    const owner = profile.id;
+    if (!isAuthenticated || cloudWallet?.subject !== owner || migrating.current === owner) return;
+    migrating.current = owner;
+    const migrate = async () => {
+      if (!localStorage.getItem(migrationKey(owner))) {
+        const local = loadTickets(owner, false);
+        for (const ticket of local) await saveCloudTicket(owner, ticket, true);
+        localStorage.setItem(migrationKey(owner), 'true');
+      }
+    };
+    void migrate().then(() => {
+      if (migrating.current === owner) { setReadyOwner(owner); setSyncError(''); }
+    }).catch(() => {
+      if (migrating.current === owner) {
+        migrating.current = null;
+        setSyncError('Some tickets could not be synced. Your original browser copies are still here.');
+      }
+    });
+  }, [profile?.id, isAuthenticated, cloudWallet, migrationAttempt]);
+  useEffect(() => {
+    if (profile?.id && readyOwner === profile.id && cloudWallet?.subject === profile.id) {
+      setTickets(cloudWallet.tickets);
+    }
+  }, [cloudWallet, readyOwner, profile?.id]);
   const [authInitialized, setAuthInitialized] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
@@ -149,7 +188,26 @@ export default function App() {
 
   const use24HourTime = displayPreferences.timeFormat === TimeFormatPreference.TwentyFourHour;
 
-  const selectedTicket = useMemo(() => tickets.find((t) => t.id === selectedTicketId) ?? null, [tickets, selectedTicketId]);
+  const selectedBase = useMemo(() => tickets.find((t) => t.id === selectedTicketId) ?? null, [tickets, selectedTicketId]);
+  useEffect(() => {
+    const storageId = selectedBase?.originalFile?.storageId;
+    if (!profile?.id || !selectedBase || !storageId || selectedBase.originalFile?.dataUrl) return;
+    const controller = new AbortController();
+    let url: string | undefined;
+    void getCloudTicketFile(profile.id, storageId, controller.signal).then(blob => {
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(blob);
+      setFilePreview({ ticketId: selectedBase.id, storageId, url });
+    }).catch(() => {
+      if (!controller.signal.aborted) setToastMessage('Could not load the ticket file. Please reopen it to retry.');
+    });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [profile?.id, selectedBase?.id, selectedBase?.originalFile?.storageId, selectedBase?.originalFile?.dataUrl]);
+  const selectedTicket = useMemo(() => {
+    if (!selectedBase?.originalFile || filePreview?.ticketId !== selectedBase.id ||
+      filePreview.storageId !== selectedBase.originalFile.storageId) return selectedBase;
+    return { ...selectedBase, originalFile: { ...selectedBase.originalFile, dataUrl: filePreview.url } };
+  }, [selectedBase, filePreview]);
 
   const upcomingCount = useMemo(() => tickets.filter((t) => isUpcomingEvent(t.eventDate)).length, [tickets]);
   const pastCount = useMemo(() => tickets.filter((t) => isPastEvent(t.eventDate)).length, [tickets]);
@@ -157,13 +215,39 @@ export default function App() {
 
   const persistTickets = (nextTickets: Ticket[], successToast?: string) => {
     if (!profile) return;
+    if (readyOwner !== profile.id) {
+      setToastMessage('Your wallet is still syncing. Please try again shortly.');
+      return;
+    }
+    const owner = profile.id;
+    const previous = tickets;
+    const changed = nextTickets.filter(t => JSON.stringify(t) !== JSON.stringify(previous.find(p => p.id === t.id)));
+    const removed = previous.filter(t => !nextTickets.some(n => n.id === t.id));
     setTickets(nextTickets);
-    const result = saveTickets(profile.id, nextTickets);
-    if (result.quotaWarning) setToastMessage(result.quotaWarning);
-    else if (successToast) setToastMessage(successToast);
+    void (async () => {
+      for (const ticket of changed) await saveCloudTicket(owner, ticket);
+      for (const ticket of removed) await removeCloudTicket(owner, ticket.id);
+    })().then(() => {
+      if (successToast) setToastMessage(successToast);
+    }).catch(() => {
+      if (changed.some(t => !previous.some(p => p.id === t.id))) {
+        const backup = saveTickets(owner, nextTickets);
+        if (backup.ok) {
+          localStorage.removeItem(migrationKey(owner));
+          setToastMessage('Sync failed. A browser copy is saved; reload to retry importing it.');
+          return;
+        }
+      }
+      setTickets(previous);
+      setToastMessage('Could not sync your ticket. Please try again.');
+    });
   };
 
   const handleSaveNewTicket = (newTicket: Ticket) => {
+    if (!profile || readyOwner !== profile.id) {
+      setToastMessage('Your wallet is still syncing. Please try again shortly.');
+      return;
+    }
     const nextTickets = [newTicket, ...tickets];
     persistTickets(nextTickets, `"${newTicket.eventName}" saved to your pocket.`);
     setIsImportOpen(false);
@@ -244,9 +328,8 @@ export default function App() {
 
   const handleRestoreSamples = () => {
     if (!profile) return;
-    const samples = restoreSampleTickets(profile.id);
-    setTickets(samples);
-    setToastMessage('Sample events loaded into your wallet.');
+    const samples = createSampleTickets().filter(sample => !tickets.some(t => t.id === sample.id));
+    persistTickets([...tickets, ...samples], 'Sample events loaded into your wallet.');
   };
 
   const handleOpenTicketDetails = (ticket: Ticket) => {
@@ -370,6 +453,9 @@ export default function App() {
 
       <main className="flex-1 min-w-0 px-4 pt-5 pb-24 sm:px-8 sm:pt-8 md:px-10 md:py-10">
         <div className="mx-auto max-w-5xl">
+          {syncError && <div role="alert" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-900">
+            {syncError} <button className="ml-2 font-semibold underline" onClick={() => setMigrationAttempt(n => n + 1)}>Retry sync</button>
+          </div>}
           {effectiveSection === NavSection.Tickets && (
             <TicketsHome
               tickets={tickets}
