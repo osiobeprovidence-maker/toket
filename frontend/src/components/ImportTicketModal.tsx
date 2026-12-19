@@ -7,7 +7,8 @@ import {
   isSupportedTicketFile,
   prepareFileForStorage,
 } from '../services/walletStorage';
-import { simulateTicketExtraction } from '../utils/simulatedExtraction';
+import { emptyTicketValues } from '../utils/ticketText';
+import { extractTicket } from '../services/ticketExtraction';
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { TicketFormFields } from './TicketFormFields';
 
@@ -32,7 +33,7 @@ export function ImportTicketModal({
   const [selectedFile, setSelectedFile] = useState<UploadedFileData | null>(null);
 
   const [formValues, setFormValues] = useState<TicketFormValues>(() =>
-    simulateTicketExtraction('new-ticket.png', defaultHolderName)
+    emptyTicketValues()
   );
   const [formErrors, setFormErrors] = useState<Partial<Record<keyof TicketFormValues, string>>>({});
 
@@ -62,7 +63,14 @@ export function ImportTicketModal({
         dataUrl: prepared.dataUrl,
       };
       setSelectedFile(fileData);
-      setFormValues(simulateTicketExtraction(file.name, defaultHolderName));
+      setFormValues(emptyTicketValues());
+      try {
+        const extracted = await extractTicket(file);
+        setFormValues({ ...extracted, ticketHolder: extracted.ticketHolder || defaultHolderName });
+      } catch {
+        setFormValues({ ...emptyTicketValues(), ticketHolder: defaultHolderName });
+        setFileError('We could not read the ticket automatically. You can enter its details manually.');
+      }
     } catch {
       const reason = 'Could not read the selected file. Please try another image or PDF.';
       setFileError(reason);
@@ -290,7 +298,7 @@ export function ImportTicketModal({
               <div className="flex items-start gap-3 rounded-2xl border border-[#1A56DB]/20 dark:border-[#3B82F6]/25 bg-[#1A56DB]/[0.05] dark:bg-[#3B82F6]/[0.08] px-4 py-3">
                 <Info className="h-4 w-4 text-[#1A56DB] dark:text-[#60A5FA] mt-0.5 shrink-0" aria-hidden="true" />
                 <p className="text-xs leading-relaxed text-[#0A0A0B] dark:text-[#E2E5EC]">
-                  <strong>Simulated extraction preview:</strong> Fields below are sample placeholders generated from your file name—no real OCR is performed. Edit any field before saving.
+                  <strong>Review ticket details:</strong> Check the details read from your ticket and fill in any missing fields before saving.
                 </p>
               </div>
 
