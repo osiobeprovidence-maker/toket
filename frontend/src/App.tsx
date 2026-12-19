@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useConvexAuth, useQuery } from 'convex/react';
+import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
 import { X } from 'lucide-react';
 import {
@@ -50,7 +50,7 @@ import { TicketDetailsModal } from './components/TicketDetailsModal';
 import { ShowTicketModal } from './components/ShowTicketModal';
 import { OriginalFileModal } from './components/OriginalFileModal';
 import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
-import { AdminConsole } from './components/admin/AdminShell';
+import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
 
 type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/admin' | '/privacy' | '/terms';
 
@@ -59,6 +59,10 @@ export default function App() {
   const storedAvatar = useQuery(makeFunctionReference<"query">("avatars:get"), isAuthenticated ? {} : 'skip') as string | null | undefined;
   const [route, setRoute] = useState<AppRoute>(() => resolveRouteFromPathname(window.location.pathname));
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const trackAccount = useMutation(makeFunctionReference<"mutation">("admin:trackAccount"));
+  useEffect(() => {
+    if (isAuthenticated && profile?.id) void trackAccount({}).catch(() => {});
+  }, [isAuthenticated, profile?.id, trackAccount]);
   useEffect(() => {
     if (storedAvatar) setProfile(current => current && current.avatarUrl !== storedAvatar ? { ...current, avatarUrl: storedAvatar } : current);
   }, [storedAvatar, profile?.id]);
@@ -272,11 +276,7 @@ export default function App() {
   ) : null;
 
   if (route === 'admin') {
-    return null;
-  }
-
-  if (route === 'admin') {
-    return <AdminConsole onNavigateHome={() => navigateTo('/')} />;
+    return <SecureAdminConsole onNavigateHome={() => navigateTo('/profile')} />;
   }
 
   if (route === 'landing') {
@@ -399,6 +399,8 @@ export default function App() {
               onLogout={handleLogout}
               onDeleteAccount={() => void handleDeleteAccount()}
               onRestoreSamples={handleRestoreSamples}
+                onOpenAdmin={() => navigateTo('/admin')}
+                onAvatarChange={avatarUrl => setProfile(current => current ? { ...current, avatarUrl } : current)}
               onReturnHome={() => navigateTo('/')}
             />
           )}

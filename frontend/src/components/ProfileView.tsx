@@ -6,6 +6,7 @@ import { AuthResult, changeAccountPassword, clearAccountAvatar, evaluatePassword
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { LogoutConfirmDialog } from './LogoutConfirmDialog';
 import { ChangeProfilePictureModal } from './ChangeProfilePictureModal';
+import { AdminAccessButton } from './admin/SecureAdminConsole';
 
 interface ProfileViewProps {
   profile: UserProfile;
@@ -21,6 +22,8 @@ interface ProfileViewProps {
   onDeleteAccount: () => void;
   onRestoreSamples: () => void;
   onReturnHome?: () => void;
+  onOpenAdmin: () => void;
+  onAvatarChange: (avatarUrl: string) => void;
 }
 
 interface DeleteAccountDialogProps {
@@ -73,7 +76,7 @@ function DeleteAccountDialog({ profile, totalTickets, onCancel, onConfirmDelete 
 
 export function ProfileView({
   profile, theme, displayPreferences, totalTickets, upcomingTickets, attendedTickets,
-  onChangeTheme, onChangeDisplayPreferences, onUpdateProfile, onLogout, onDeleteAccount, onRestoreSamples, onReturnHome,
+  onChangeTheme, onChangeDisplayPreferences, onUpdateProfile, onLogout, onDeleteAccount, onRestoreSamples, onReturnHome, onOpenAdmin, onAvatarChange,
 }: ProfileViewProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [nameInput, setNameInput] = useState(profile.name);
@@ -287,6 +290,7 @@ export function ProfileView({
           </div>
         </section>
 
+        <AdminAccessButton onOpen={onOpenAdmin} />
         <section aria-labelledby="preferences-section-heading" className="space-y-3">
           <h2 id="preferences-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Preferences</h2>
 
@@ -518,7 +522,7 @@ export function ProfileView({
         <ChangeProfilePictureModal
           profile={profile}
           onSuccess={(avatarUrl) => {
-            setProfile({ ...profile, avatarUrl });
+            onAvatarChange(avatarUrl);
             setIsChangeProfilePictureOpen(false);
           }}
           onClose={() => setIsChangeProfilePictureOpen(false)}

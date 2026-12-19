@@ -2,6 +2,9 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  members: defineTable({ subject: v.string(), email: v.string(), name: v.string(), lastSeen: v.number() })
+    .index("by_subject", ["subject"]),
+  adminVisits: defineTable({ subject: v.string(), email: v.string(), at: v.number() }),
   avatars: defineTable({ owner: v.string(), storageId: v.id("_storage") })
     .index("by_owner", ["owner"])
     .index("by_storage", ["storageId"]),
