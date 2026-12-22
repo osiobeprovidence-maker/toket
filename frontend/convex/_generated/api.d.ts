@@ -11,6 +11,13 @@
 import type * as admin from "../admin.js";
 import type * as avatars from "../avatars.js";
 import type * as crons from "../crons.js";
+import type * as eventClock from "../eventClock.js";
+import type * as eventExperience from "../eventExperience.js";
+import type * as eventFanout from "../eventFanout.js";
+import type * as eventMedia from "../eventMedia.js";
+import type * as eventNotice from "../eventNotice.js";
+import type * as eventReminders from "../eventReminders.js";
+import type * as eventSocial from "../eventSocial.js";
 import type * as http from "../http.js";
 import type * as mobileAuth from "../mobileAuth.js";
 import type * as mobileExchange from "../mobileExchange.js";
@@ -29,6 +36,13 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   avatars: typeof avatars;
   crons: typeof crons;
+  eventClock: typeof eventClock;
+  eventExperience: typeof eventExperience;
+  eventFanout: typeof eventFanout;
+  eventMedia: typeof eventMedia;
+  eventNotice: typeof eventNotice;
+  eventReminders: typeof eventReminders;
+  eventSocial: typeof eventSocial;
   http: typeof http;
   mobileAuth: typeof mobileAuth;
   mobileExchange: typeof mobileExchange;

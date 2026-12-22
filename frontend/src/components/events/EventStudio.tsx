@@ -28,7 +28,7 @@ export function EventStudio() {
   return <main className="mx-auto max-w-2xl p-5 sm:p-8 space-y-5 text-[#101319] dark:text-white">
     <a href="/profile" className="text-blue-600">← Profile</a>
     <h1 className="text-3xl font-bold">Event studio</h1>
-    <p className="text-sm opacity-70">Staging organizer tools. Event guides are public when shared.</p>
+    <p className="text-sm opacity-70">Organizer tools. Event guides are public when shared.</p>
     {message && <p role="status" className="rounded-xl bg-blue-500/10 p-3">{message}</p>}
     {access?.isSuperAdmin && <details className="rounded-2xl border border-black/15 dark:border-white/15 p-4">
       <summary className="font-semibold cursor-pointer">Create event</summary>
@@ -84,3 +84,4 @@ export function PublicGuide({id}:{id:string}) {
     {guide.mapUrl && <a className={btn} href={guide.mapUrl} target="_blank" rel="noreferrer">Open venue map</a>}
   </main>;
 }
+
