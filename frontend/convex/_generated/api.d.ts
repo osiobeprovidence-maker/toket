@@ -10,6 +10,7 @@
 
 import type * as activityCentre from "../activityCentre.js";
 import type * as admin from "../admin.js";
+import type * as adminPolicy from "../adminPolicy.js";
 import type * as avatars from "../avatars.js";
 import type * as crons from "../crons.js";
 import type * as eventClock from "../eventClock.js";
@@ -34,7 +35,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  activityCentre: typeof activityCentre;
   admin: typeof admin;
+  adminPolicy: typeof adminPolicy;
   avatars: typeof avatars;
   crons: typeof crons;
   eventClock: typeof eventClock;
