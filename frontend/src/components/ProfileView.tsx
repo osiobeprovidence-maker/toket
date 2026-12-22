@@ -8,6 +8,8 @@ import { LogoutConfirmDialog } from './LogoutConfirmDialog';
 import { ChangeProfilePictureModal } from './ChangeProfilePictureModal';
 import { AccountPasswordSettings } from './auth/AccountPasswordSettings';
 import { AdminAccessButton } from './admin/SecureAdminConsole';
+import { eventEnabled } from './events/EventExperience';
+import { EventPreferences } from './events/EventPreferences';
 
 interface ProfileViewProps {
   profile: UserProfile;
@@ -292,6 +294,7 @@ export function ProfileView({
         </section>
 
         <AdminAccessButton onOpen={onOpenAdmin} />
+        {eventEnabled && <><EventPreferences /><a className="inline-block rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm" href="/event-studio">Organizer event studio</a></>}
         <section aria-labelledby="preferences-section-heading" className="space-y-3">
           <h2 id="preferences-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Preferences</h2>
 

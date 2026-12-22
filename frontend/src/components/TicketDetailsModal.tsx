@@ -6,6 +6,7 @@ import { formatFileSize, getResolvedFileUrl, isSupportedTicketFile, prepareFileF
 import { useModalBehavior } from '../hooks/useModalBehavior';
 import { EventArtwork } from './EventArtwork';
 import { TicketFormFields } from './TicketFormFields';
+import { eventEnabled, EventExperienceEntry } from './events/EventExperience';
 
 interface TicketDetailsModalProps {
   ticket: Ticket;
@@ -159,6 +160,8 @@ export function TicketDetailsModal({
                   </div>
                 </div>
               </div>
+
+              {eventEnabled && <EventExperienceEntry ticket={ticket} />}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-[#FAFAFA] dark:bg-[#101319] p-4">
                 <div>

@@ -56,7 +56,7 @@ export async function getCloudTicketFile(subject: string, storageId: string, sig
   requireUser(subject);
   const token = await auth.currentUser!.getIdToken();
   const site = import.meta.env.PROD
-    ? "https://fantastic-labrador-205.eu-west-1.convex.site"
+    ? import.meta.env.VITE_CONVEX_SITE_URL || "https://fantastic-labrador-205.eu-west-1.convex.site"
     : import.meta.env.VITE_CONVEX_SITE_URL || "https://kindhearted-setter-792.eu-west-1.convex.site";
   const response = await fetch(site + "/wallet-file?id=" + encodeURIComponent(storageId), {
     headers: { Authorization: "Bearer " + token }, signal,

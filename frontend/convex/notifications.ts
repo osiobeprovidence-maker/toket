@@ -58,10 +58,12 @@ export const sweep = internalMutationGeneric({
     for (const ticket of page.page) {
       const d = ticket.details;
       if (ticket.deleted || !d || d.attended || d.isSample || !/^\d{4}-\d{2}-\d{2}$/.test(d.eventDate ?? "")) continue;
+      const linked = await ctx.db.query("eventPasses").withIndex("by_owner_ticket", q => q.eq("owner",ticket.owner).eq("ticketId",ticket.ticketId)).first();
+      if (linked) continue;
       const pref = await ctx.db.query("notificationPrefs").withIndex("by_owner", q => q.eq("owner", ticket.owner)).first();
       const local = day(now, pref?.zone ?? "UTC");
       const tomorrow = new Date(Date.parse(local.date + "T00:00:00Z") + 86400000).toISOString().slice(0,10);
-      if (local.hour < 9 || d.eventDate !== tomorrow) continue;
+      if (pref?.dayBefore === false || local.hour < 9 || d.eventDate !== tomorrow) continue;
       const existing = await ctx.db.query("eventNotifications").withIndex("by_event", q => q.eq("owner", ticket.owner).eq("ticketId", ticket.ticketId).eq("eventDate", d.eventDate)).first();
       if (existing) continue;
       const id = await ctx.db.insert("eventNotifications", { owner: ticket.owner, ticketId: ticket.ticketId, eventDate: d.eventDate, title: "Your event is tomorrow", body: String(d.eventName || "Your event") + (d.venue ? " · " + d.venue : "") + (d.eventTime ? " · " + d.eventTime : ""), read: false });

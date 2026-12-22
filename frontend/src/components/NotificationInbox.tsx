@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
+import { eventEnabled } from './events/EventExperience';
+import { EventPreferences } from './events/EventPreferences';
 
 const ref = (name: string) => makeFunctionReference(name) as any;
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -84,6 +86,7 @@ export function NotificationInbox() {
     <h1 className="font-display text-3xl font-semibold">Notification inbox</h1>
     <p className="text-sm text-[#646870] dark:text-[#9499A6]">Get a reminder the day before your event, from 9 AM in your local time.</p>
     <button type="button" disabled={busy} onClick={() => void toggle()} className="rounded-xl bg-[#1A56DB] px-4 py-3 text-white font-medium disabled:opacity-60">{busy ? 'Updating…' : enabled ? 'Turn off device notifications' : 'Enable device notifications'}</button>
+    {eventEnabled && <EventPreferences />}
     {message && <p role="status" className="text-sm">{message}</p>}
     {notices === undefined ? <p>Loading reminders…</p> : notices.length === 0 ? <p className="text-sm">Your event reminders will appear here.</p> :
       notices.map(n => <button key={n._id} type="button" onClick={() => void read({ id: n._id })} className="block w-full rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left">
