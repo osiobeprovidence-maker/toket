@@ -55,7 +55,7 @@ import { OriginalFileModal } from './components/OriginalFileModal';
 import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
 import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
 
-type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/settings' | '/admin' | '/privacy' | '/terms';
+type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
 
 export default function App() {
   const { isAuthenticated } = useConvexAuth();
@@ -115,7 +115,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
   const [activeSection, setActiveSection] = useState<NavSection>(() =>
-    resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
+    resolveRouteFromPathname(window.location.pathname) === 'activity' ? NavSection.Activity : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
   );
   const [signInPrefillEmail, setSignInPrefillEmail] = useState('');
 
@@ -143,6 +143,7 @@ export default function App() {
       const nextRoute = resolveRouteFromPathname(window.location.pathname);
       setRoute(nextRoute);
       if (nextRoute === 'profile' || nextRoute === 'settings') setActiveSection(NavSection.Profile);
+      else if (nextRoute === 'activity') setActiveSection(NavSection.Activity);
       else if (nextRoute === 'wallet') setActiveSection((prev) => (prev === NavSection.Profile ? NavSection.Tickets : prev));
     };
     window.addEventListener('popstate', handlePopState);
@@ -150,7 +151,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (authInitialized && !profile && (route === 'wallet' || route === 'profile' || route === 'settings')) navigateTo('/signin', true);
+    if (profile && authInitialized) {
+      const pending=sessionStorage.getItem('tocket_return_path');
+      if(pending && /^\/(i|experience)\/[a-z0-9]+$/.test(pending)){sessionStorage.removeItem('tocket_return_path');window.location.replace(pending);return;}
+    }
+    if (authInitialized && !profile && (route === 'wallet' || route === 'activity' || route === 'profile' || route === 'settings')) navigateTo('/signin', true);
   }, [profile, route, navigateTo, authInitialized]);
 
   useEffect(() => {
@@ -259,9 +264,10 @@ export default function App() {
     const nextTickets = [newTicket, ...tickets];
     persistTickets(nextTickets, `"${newTicket.eventName}" saved to your pocket.`);
     setIsImportOpen(false);
-    const nextSection = isPastEvent(newTicket.eventDate) ? NavSection.History : NavSection.Tickets;
+    const nextSection = isPastEvent(newTicket.eventDate) ? NavSection.Activity : NavSection.Tickets;
     setActiveSection(nextSection);
-    if (route !== 'wallet') navigateTo('/wallet');
+    if (nextSection === NavSection.Activity) navigateTo('/activity');
+    else if (route !== 'wallet') navigateTo('/wallet');
   };
 
   const handleUpdateTicket = (updated: Ticket) => {
@@ -356,6 +362,7 @@ export default function App() {
   const handleWalletNav = (section: NavSection) => {
     setActiveSection(section);
     if (section === NavSection.Profile) navigateTo('/profile');
+    else if (section === NavSection.Activity) navigateTo('/activity');
     else if (route !== 'wallet') navigateTo('/wallet');
   };
 
@@ -398,7 +405,7 @@ export default function App() {
     );
   }
 
-  if (route === 'signin' || (!profile && (route === 'wallet' || route === 'profile' || route === 'settings'))) {
+  if (route === 'signin' || (!profile && (route === 'wallet' || route === 'activity' || route === 'profile' || route === 'settings'))) {
     return (
       <>
         <SignInPage
@@ -445,7 +452,7 @@ export default function App() {
 
   if (!profile) return null;
 
-  const effectiveSection = (route === 'profile' || route === 'settings') ? NavSection.Profile : activeSection;
+  const effectiveSection = (route === 'profile' || route === 'settings') ? NavSection.Profile : route === 'activity' ? NavSection.Activity : activeSection;
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
@@ -477,7 +484,7 @@ export default function App() {
           )}
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox />}
-          {effectiveSection === NavSection.History && (
+          {effectiveSection === NavSection.Activity && (
             <HistoryView tickets={tickets} onSelectTicket={handleOpenTicketDetails} onToggleAttended={handleToggleAttended} />
           )}
 
@@ -487,7 +494,7 @@ export default function App() {
               settingsPage={route === 'settings'}
               onOpenSettings={() => navigateTo('/settings')}
               onOpenProfile={() => navigateTo('/profile')}
-              onOpenActivity={() => { setActiveSection(NavSection.History); navigateTo('/wallet'); }}
+              onOpenActivity={() => { setActiveSection(NavSection.Activity); navigateTo('/activity'); }}
               theme={theme}
               displayPreferences={displayPreferences}
               totalTickets={tickets.length}
@@ -548,7 +555,7 @@ export default function App() {
   );
 }
 
-type AppRoute = 'landing' | 'signin' | 'signup' | 'forgot-password' | 'wallet' | 'profile' | 'settings' | 'admin' | 'privacy' | 'terms';
+type AppRoute = 'landing' | 'signin' | 'signup' | 'forgot-password' | 'wallet' | 'profile' | 'activity' | 'settings' | 'admin' | 'privacy' | 'terms';
 
 function resolveRouteFromPathname(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -556,6 +563,7 @@ function resolveRouteFromPathname(pathname: string): AppRoute {
   if (clean === '/signup') return 'signup';
   if (clean === '/forgot-password') return 'forgot-password';
   if (clean === '/wallet' || clean === '/app') return 'wallet';
+  if (clean === '/activity' || clean === '/history') return 'activity';
   if (clean === '/profile') return 'profile';
   if (clean === '/settings') return 'settings';
   if (clean === '/admin' || clean.startsWith('/admin/')) return 'admin';
@@ -571,6 +579,7 @@ function applyRouteSeo(route: AppRoute): void {
     signup: { title: 'Create Account — tocket', description: 'Create your personal tocket account.', robots: 'index, follow' },
     'forgot-password': { title: 'Forgot Password — tocket', description: 'Reset your tocket account password.', robots: 'noindex, follow' },
     wallet: { title: 'Your Pocket — tocket', description: 'Manage your saved event tickets.', robots: 'noindex, nofollow' },
+    activity: { title: 'Activity — tocket', description: 'Your event history and shared memories.', robots: 'noindex, nofollow' },
     settings: { title: 'Settings — tocket', description: 'Manage account settings.', robots: 'noindex, nofollow' },
     profile: { title: 'Profile & Settings — tocket', description: 'Manage your tocket profile.', robots: 'noindex, nofollow' },
     admin: { title: 'Admin Console — tocket Admin', description: 'tocket platform administration console.', robots: 'noindex, nofollow' },

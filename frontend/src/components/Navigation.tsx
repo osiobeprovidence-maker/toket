@@ -1,4 +1,4 @@
-import { Clock, LogOut, Plus, Ticket as TicketIcon, User } from 'lucide-react';
+import { Activity, LogOut, Plus, Ticket as TicketIcon, User } from 'lucide-react';
 import { NavSection, UserProfile } from '../types/ticket';
 
 interface NavigationProps {
@@ -22,7 +22,7 @@ export function Navigation({
 }: NavigationProps) {
   const navItems = [
     { id: NavSection.Tickets, label: 'Tickets', icon: TicketIcon, count: upcomingCount },
-    { id: NavSection.History, label: 'History', icon: Clock, count: pastCount },
+    { id: NavSection.Activity, label: 'Activity', icon: Activity, count: pastCount },
     { id: NavSection.Profile, label: 'Profile', icon: User, count: undefined },
   ];
 

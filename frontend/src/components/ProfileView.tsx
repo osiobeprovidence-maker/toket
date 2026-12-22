@@ -10,6 +10,7 @@ import { AccountPasswordSettings } from './auth/AccountPasswordSettings';
 import { AdminAccessButton } from './admin/SecureAdminConsole';
 import { eventEnabled } from './events/EventExperience';
 import { auth } from '../firebase/config';
+import { ProfileInvitation } from './events/SharedExperience';
 import { SettingsExtras } from './SettingsExtras';
 import { EventPreferences } from './events/EventPreferences';
 
@@ -493,6 +494,7 @@ export function ProfileView(props:ProfileViewProps) {
       <button onClick={onOpenActivity} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><CalendarDays className="text-blue-600"/><span><strong>Attendance</strong><small className="block opacity-70">Your past events</small></span></button>
       <button onClick={onOpenSettings} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><span className="font-semibold">Safety & security</span></button>
     </div>
+    {eventEnabled && <ProfileInvitation/>}
     <AdminAccessButton onOpen={props.onOpenAdmin}/>
     {eventEnabled && <a href="/event-studio" className="inline-block text-sm text-blue-600">Organizer event studio</a>}
     {avatarOpen && <ChangeProfilePictureModal profile={profile} onSuccess={url=>{onAvatarChange(url);setAvatarOpen(false)}} onClose={()=>setAvatarOpen(false)}/>}

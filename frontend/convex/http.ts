@@ -70,4 +70,36 @@ const eventOptions=httpActionGeneric(async (_ctx,request)=>{
 http.route({path:"/event-media",method:"OPTIONS",handler:eventOptions});
 http.route({path:"/event-media",method:"POST",handler:eventUpload});
 http.route({path:"/event-media",method:"GET",handler:eventUpload});
+
+const sharedMedia=httpActionGeneric(async(ctx,request)=>{
+  const h=headers(request),origin=request.headers.get("Origin")??"";
+  if(/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin))h["Access-Control-Allow-Origin"]=origin;
+  h["Access-Control-Allow-Methods"]="GET, POST, OPTIONS";
+  if(request.method==="OPTIONS")return new Response(null,{status:204,headers:h});
+  if(!(await ctx.auth.getUserIdentity()))return new Response("Unauthorized",{status:401,headers:h});
+  const url=new URL(request.url);
+  try{
+    if(request.method==="POST"){
+      const id=url.searchParams.get("id"),visibility=url.searchParams.get("visibility"),challengeId=url.searchParams.get("challengeId");
+      if(!await ctx.runQuery(makeFunctionReference("sharedExperience:canUpload") as any,{id}))return new Response("Forbidden",{status:403,headers:h});
+      const blob=await request.blob();if(blob.size>20*1024*1024)return new Response("Too large",{status:413,headers:h});
+      const b=new Uint8Array(await blob.slice(0,16).arrayBuffer());
+      const starts=(a:number[])=>a.every((x,i)=>b[i]===x),ascii=(a:number,z:number)=>String.fromCharCode(...b.slice(a,z));
+      const mime=starts([255,216,255])?"image/jpeg":starts([137,80,78,71,13,10,26,10])?"image/png":
+        ascii(0,4)==="RIFF"&&ascii(8,12)==="WEBP"?"image/webp":ascii(4,8)==="ftyp"?"video/mp4":starts([26,69,223,163])?"video/webm":"";
+      if(!mime||mime!==blob.type)return new Response("Unsupported media",{status:400,headers:h});
+      const storageId=await ctx.storage.store(new Blob([blob],{type:mime}));
+      try{
+        const mediaId=await ctx.runMutation(makeFunctionReference("sharedExperience:registerMedia") as any,{id,visibility,storageId,mime,caption:"",...(challengeId?{challengeId}:{})});
+        return Response.json({mediaId},{headers:h});
+      }catch(e){await ctx.storage.delete(storageId);throw e;}
+    }
+    const storageId=url.searchParams.get("storageId");
+    if(!await ctx.runQuery(makeFunctionReference("sharedExperience:readable") as any,{storageId}))return new Response("Not found",{status:404,headers:h});
+    const blob=await ctx.storage.get(storageId as GenericId<"_storage">);
+    return blob?new Response(blob,{headers:{...h,"Content-Type":blob.type,"X-Content-Type-Options":"nosniff"}}):new Response("Not found",{status:404,headers:h});
+  }catch{return new Response("Invalid request",{status:400,headers:h});}
+});
+for(const method of ["OPTIONS","GET","POST"] as const)http.route({path:"/shared-media",method,handler:sharedMedia});
+
 export default http;

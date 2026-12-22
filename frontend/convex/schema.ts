@@ -2,8 +2,17 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
 export default defineSchema({
+  sharedExperiences: defineTable({eventId:v.id("experienceEvents"),owner:v.string(),title:v.string()}).index("by_owner",["owner"]).index("by_event",["eventId"]),
+  experienceMembers: defineTable({experienceId:v.id("sharedExperiences"),owner:v.string(),name:v.string(),avatar:v.optional(v.string())}).index("by_group",["experienceId"]).index("by_pair",["experienceId","owner"]).index("by_owner",["owner"]),
+  experienceInvites: defineTable({token:v.string(),from:v.string(),target:v.optional(v.string()),experienceId:v.optional(v.id("sharedExperiences")),status:v.string(),acceptedBy:v.optional(v.string()),createdAt:v.number()}).index("by_token",["token"]).index("by_group",["experienceId"]).index("by_target",["target"]),
+  experienceChallenges: defineTable({experienceId:v.id("sharedExperiences"),number:v.number(),category:v.string(),prompt:v.string(),method:v.string(),phase:v.string(),revealedBy:v.optional(v.string()),revealedAt:v.optional(v.number())}).index("by_group",["experienceId"]).index("by_number",["experienceId","number"]),
+  challengeProgress: defineTable({experienceId:v.id("sharedExperiences"),challengeId:v.id("experienceChallenges"),owner:v.string(),startedAt:v.number(),completedAt:v.optional(v.number()),response:v.optional(v.string()),mediaId:v.optional(v.id("experienceMedia"))}).index("by_group",["experienceId"]).index("by_pair",["challengeId","owner"]),
+  experienceMedia: defineTable({experienceId:v.id("sharedExperiences"),owner:v.string(),storageId:v.id("_storage"),visibility:v.string(),caption:v.string(),challengeId:v.optional(v.id("experienceChallenges")),mime:v.string(),createdAt:v.number()}).index("by_group",["experienceId"]).index("by_storage",["storageId"]),
+  contactDirectory: defineTable({owner:v.string(),phone:v.string(),name:v.string()}).index("by_phone",["phone"]).index("by_owner",["owner"]),
+  contactLookups: defineTable({owner:v.string(),at:v.number()}).index("by_owner",["owner"]),
+
   eventUploads: defineTable({owner:v.string(),eventId:v.id("experienceEvents"),storageId:v.id("_storage")}).index("by_storage",["storageId"]),
-  experienceEvents: defineTable({ name:v.string(), date:v.string(), time:v.string(), venue:v.string(), zone:v.string(), organizer:v.string(), guide:v.string(), mapUrl:v.string() }).index("by_organizer",["organizer"]),
+  experienceEvents: defineTable({ name:v.string(), date:v.string(), time:v.string(), venue:v.string(), zone:v.string(), organizer:v.string(), guide:v.string(), mapUrl:v.string(),description:v.optional(v.string()),coverUrl:v.optional(v.string()),demo:v.optional(v.boolean()) }).index("by_organizer",["organizer"]).index("by_demo",["demo"]),
   eventPasses: defineTable({ eventId:v.id("experienceEvents"), owner:v.string(), ticketId:v.string(), scanCode:v.string(), admitted:v.boolean(), admittedAt:v.optional(v.number()), confirmedAt:v.optional(v.number()), shared:v.boolean(), visible:v.boolean(), completed:v.array(v.string()), dismissed:v.array(v.string()) })
     .index("by_event_owner",["eventId","owner"]).index("by_owner_ticket",["owner","ticketId"]).index("by_code",["scanCode"]).index("by_event",["eventId"]),
   eventProfiles: defineTable({owner:v.string(),name:v.string(),visible:v.boolean(),interests:v.array(v.string())}).index("by_owner",["owner"]),

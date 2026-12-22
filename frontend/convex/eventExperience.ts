@@ -43,12 +43,13 @@ export const privacy = queryGeneric({ args:{}, handler:async ctx => {
   return p ? { visible:p.visible, interests:p.interests } : { visible:false, interests:[] };
 }});
 export const create = mutationGeneric({
-  args:{ name:v.string(), date:v.string(), time:v.string(), venue:v.string(), zone:v.string(), organizer:v.string(), guide:v.string(), mapUrl:v.string() },
+  args:{ name:v.string(), date:v.string(), time:v.string(), venue:v.string(), zone:v.string(), organizer:v.string(), guide:v.string(), mapUrl:v.string(), description:v.optional(v.string()), coverUrl:v.optional(v.string()) },
   handler:async (ctx,a) => {
     const u=await identity(ctx); if (!admin(u)) throw new Error("Super admin access required.");
     if (!a.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(a.date) || !/^\d{2}:\d{2}$/.test(a.time) || !a.venue.trim() || !a.organizer) throw new Error("Invalid event.");
     try { new Intl.DateTimeFormat("en",{timeZone:a.zone}).format(); } catch { throw new Error("Invalid time zone."); }
     if (a.mapUrl && !/^https:\/\//.test(a.mapUrl)) throw new Error("Use a secure map link.");
+    if(a.coverUrl && !a.coverUrl.startsWith("https://"))throw new Error("Use an HTTPS cover image URL.");
     return await ctx.db.insert("experienceEvents", { ...a, name:a.name.trim().slice(0,150), venue:a.venue.trim().slice(0,200), guide:a.guide.slice(0,12000), mapUrl:a.mapUrl.slice(0,1000) });
   },
 });

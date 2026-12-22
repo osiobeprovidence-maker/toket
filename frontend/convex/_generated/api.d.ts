@@ -12,6 +12,8 @@ import type * as activityCentre from "../activityCentre.js";
 import type * as admin from "../admin.js";
 import type * as adminPolicy from "../adminPolicy.js";
 import type * as avatars from "../avatars.js";
+import type * as challengeCatalog from "../challengeCatalog.js";
+import type * as contacts from "../contacts.js";
 import type * as crons from "../crons.js";
 import type * as eventClock from "../eventClock.js";
 import type * as eventExperience from "../eventExperience.js";
@@ -25,6 +27,8 @@ import type * as mobileAuth from "../mobileAuth.js";
 import type * as mobileExchange from "../mobileExchange.js";
 import type * as notifications from "../notifications.js";
 import type * as push from "../push.js";
+import type * as sharedExperience from "../sharedExperience.js";
+import type * as sharedMediaEdits from "../sharedMediaEdits.js";
 import type * as tickets from "../tickets.js";
 import type * as wallet from "../wallet.js";
 
@@ -39,6 +43,8 @@ declare const fullApi: ApiFromModules<{
   admin: typeof admin;
   adminPolicy: typeof adminPolicy;
   avatars: typeof avatars;
+  challengeCatalog: typeof challengeCatalog;
+  contacts: typeof contacts;
   crons: typeof crons;
   eventClock: typeof eventClock;
   eventExperience: typeof eventExperience;
@@ -52,6 +58,8 @@ declare const fullApi: ApiFromModules<{
   mobileExchange: typeof mobileExchange;
   notifications: typeof notifications;
   push: typeof push;
+  sharedExperience: typeof sharedExperience;
+  sharedMediaEdits: typeof sharedMediaEdits;
   tickets: typeof tickets;
   wallet: typeof wallet;
 }>;

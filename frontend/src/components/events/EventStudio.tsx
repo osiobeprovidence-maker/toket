@@ -15,7 +15,7 @@ export function EventStudio() {
   const guide=useMutation(eventRef('eventExperience:updateGuide'));
   const [selected,setSelected]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
   const [form,setForm]=useState({name:'',date:'',time:'',venue:'',zone:Intl.DateTimeFormat().resolvedOptions().timeZone,
-    organizer:'',guide:'',mapUrl:'',owner:'',ticketId:'',scanCode:'',announcement:''});
+    organizer:'',guide:'',mapUrl:'',description:'',coverUrl:'',owner:'',ticketId:'',scanCode:'',announcement:''});
   const change=(key:keyof typeof form,value:string)=>setForm(f=>({...f,[key]:value}));
   async function run(fn:()=>Promise<unknown>) {
     setBusy(true);setMessage('');
@@ -33,11 +33,11 @@ export function EventStudio() {
     {access?.isSuperAdmin && <details className="rounded-2xl border border-black/15 dark:border-white/15 p-4">
       <summary className="font-semibold cursor-pointer">Create event</summary>
       <form className="space-y-3 mt-4" onSubmit={(e:FormEvent)=>{e.preventDefault();void run(async()=>{
-        const id=await create({name:form.name,date:form.date,time:form.time,venue:form.venue,zone:form.zone,organizer:form.organizer,guide:form.guide,mapUrl:form.mapUrl});
+        const id=await create({name:form.name,date:form.date,time:form.time,venue:form.venue,zone:form.zone,organizer:form.organizer,guide:form.guide,mapUrl:form.mapUrl,description:form.description,coverUrl:form.coverUrl});
         setSelected(id);
       })}}>
         {field('name','Event name')}{field('date','Date','date')}{field('time','Time','time')}{field('venue','Venue')}
-        {field('zone','Venue time zone (e.g. Africa/Lagos)')}{field('organizer','Organizer account identifier')}
+        {field('description','Short description')}{field('coverUrl','Cover image HTTPS URL')}{field('zone','Venue time zone (e.g. Africa/Lagos)')}{field('organizer','Organizer account identifier')}
         <button disabled={busy} className={btn}>Create event</button>
       </form>
     </details>}
