@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X, Camera } from 'lucide-react';
+import { Settings, History, CalendarDays, Monitor, AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X, Camera } from 'lucide-react';
 import { DisplayPreferences, ThemeMode, TimeFormatPreference, UserProfile } from '../types/ticket';
 import { getEstimatedStorageUsageKB } from '../services/walletStorage';
 import { AuthResult, changeAccountPassword, clearAccountAvatar, evaluatePasswordStrength, fetchMySupportRequests, hasPasswordConfigured, isValidEmail, MIN_PASSWORD_LENGTH, submitUserSupportRequest, updateAccountAvatar, UserSupportRequestItem } from '../services/authService';
@@ -9,9 +9,14 @@ import { ChangeProfilePictureModal } from './ChangeProfilePictureModal';
 import { AccountPasswordSettings } from './auth/AccountPasswordSettings';
 import { AdminAccessButton } from './admin/SecureAdminConsole';
 import { eventEnabled } from './events/EventExperience';
+import { SettingsExtras } from './SettingsExtras';
 import { EventPreferences } from './events/EventPreferences';
 
 interface ProfileViewProps {
+  settingsPage: boolean;
+  onOpenSettings: () => void;
+  onOpenProfile: () => void;
+  onOpenActivity: () => void;
   profile: UserProfile;
   theme: ThemeMode;
   displayPreferences: DisplayPreferences;
@@ -77,8 +82,8 @@ function DeleteAccountDialog({ profile, totalTickets, onCancel, onConfirmDelete 
   );
 }
 
-export function ProfileView({
-  profile, theme, displayPreferences, totalTickets, upcomingTickets, attendedTickets,
+function SettingsView({
+  profile, onOpenProfile, theme, displayPreferences, totalTickets, upcomingTickets, attendedTickets,
   onChangeTheme, onChangeDisplayPreferences, onUpdateProfile, onLogout, onDeleteAccount, onRestoreSamples, onReturnHome, onOpenAdmin, onAvatarChange,
 }: ProfileViewProps) {
   const [isEditing, setIsEditing] = useState(false);
@@ -102,7 +107,7 @@ export function ProfileView({
   const [isChangeProfilePictureOpen, setIsChangeProfilePictureOpen] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
-  const [storageProvider, setStorageProvider] = useState<'firebase' | 'convex'>('firebase');
+
 
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [supportSubject, setSupportSubject] = useState('');
@@ -211,8 +216,10 @@ export function ProfileView({
   return (
     <div className="animate-fade-in max-w-2xl">
       <header className="pb-6 border-b border-black/[0.06] dark:border-white/[0.07]">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#0A0A0B] dark:text-[#F5F6F8]">Profile.</h1>
-        <p className="mt-1.5 text-base text-[#646870] dark:text-[#9499A6]">Manage your tocket account, appearance, and preferences.</p>
+        <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">Settings</h1>
+        <p className="mt-1.5 text-sm opacity-70">Manage your account and preferences.</p>
+        <button onClick={onOpenProfile} className="mt-4 text-sm text-blue-600">← Back to profile</button>
+        <nav aria-label="Settings categories" className="mt-4 flex flex-wrap gap-2">{[['Account','account-section-heading'],['Appearance','preferences-section-heading'],['Privacy','privacy-settings'],['Notifications','notification-settings'],['Content preferences','content-settings'],['Security','security-settings'],['Accessibility','accessibility-settings'],['Help & support','support-section-heading'],['Account management','account-actions-heading']].map(([name,id])=><a key={id} href={'#'+id} className="rounded-full border border-black/10 dark:border-white/15 px-3 py-2 text-xs">{name}</a>)}</nav>
       </header>
 
       <div className="mt-8 space-y-8">
@@ -293,8 +300,8 @@ export function ProfileView({
           </div>
         </section>
 
-        <AdminAccessButton onOpen={onOpenAdmin} />
-        {eventEnabled && <><EventPreferences /><a className="inline-block rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm" href="/event-studio">Organizer event studio</a></>}
+
+        {eventEnabled && <><div id="privacy-settings"><EventPreferences mode="Privacy"/></div><div id="notification-settings"><EventPreferences mode="Notifications"/></div><div id="content-settings"><EventPreferences mode="Content"/></div><a className="inline-block rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm" href="/event-studio">Organizer event studio</a></>}
         <section aria-labelledby="preferences-section-heading" className="space-y-3">
           <h2 id="preferences-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Preferences</h2>
 
@@ -306,6 +313,7 @@ export function ProfileView({
               </div>
               <div role="group" aria-label="Theme selection" className="inline-flex items-center gap-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] p-1 self-start sm:self-auto">
                 <button type="button" onClick={() => onChangeTheme(ThemeMode.Light)} aria-pressed={theme === ThemeMode.Light} className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${theme === ThemeMode.Light ? 'bg-white text-[#0A0A0B] shadow-xs' : 'text-[#646870] dark:text-[#9499A6] hover:text-[#0A0A0B] dark:hover:text-[#F5F6F8]'}`}><Sun className="h-3.5 w-3.5" aria-hidden="true" /><span>Light</span></button>
+                <button type="button" onClick={()=>onChangeTheme(ThemeMode.System)} aria-pressed={theme===ThemeMode.System} className="min-h-[44px] rounded-lg px-3 text-xs"><Monitor className="inline h-3.5 w-3.5 mr-1"/>System</button>
                 <button type="button" onClick={() => onChangeTheme(ThemeMode.Dark)} aria-pressed={theme === ThemeMode.Dark} className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${theme === ThemeMode.Dark ? 'bg-[#1E222D] text-[#F5F6F8] shadow-xs' : 'text-[#646870] dark:text-[#9499A6] hover:text-[#0A0A0B] dark:hover:text-[#F5F6F8]'}`}><Moon className="h-3.5 w-3.5" aria-hidden="true" /><span>Dark</span></button>
               </div>
             </div>
@@ -344,29 +352,9 @@ export function ProfileView({
           </div>
         </section>
 
-          <section aria-label="File storage" className="space-y-3">
-          <div className="p-5 sm:p-6 space-y-4">
-            <div>
-              <h3 className="font-display text-base font-semibold text-[#0A0A0B] dark:text-[#F5F6F8]">File Storage</h3>
-              <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6]">Choose where uploaded files and ticket images are stored.</p>
-            </div>
-            <div className="inline-flex items-center gap-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] p-1 self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setStorageProvider('firebase')}
-                aria-pressed={storageProvider === 'firebase'}
-                className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${storageProvider === 'firebase' ? 'bg-[#1A56DB] text-white shadow-xs' : 'text-[#646870] dark:text-[#9499A6] hover:text-[#0A0A0B] dark:hover:text-[#F5F6F8]'}`}><span>Firebase Storage</span></button>
-              <button
-                type="button"
-                onClick={() => setStorageProvider('convex')}
-                aria-pressed={storageProvider === 'convex'}
-                className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${storageProvider === 'convex' ? 'bg-[#1A56DB] text-white shadow-xs' : 'text-[#646870] dark:text-[#9499A6] hover:text-[#0A0A0B] dark:hover:text-[#F5F6F8]'}`}><span>Convex DB</span></button>
-              </div>
-              <p className="text-[11px] text-[#646870] dark:text-[#9499A6]">Ticket images and profile pictures are stored using the selected provider.</p>
-            </div>
-          </section>
-
-          <section aria-labelledby="support-section-heading" className="space-y-3">
+            <div id="security-settings" className="space-y-3"><SettingsExtras category="Security"/><AccountPasswordSettings/></div>
+        <div id="accessibility-settings"><SettingsExtras category="Accessibility"/></div>
+        <section aria-labelledby="support-section-heading" className="space-y-3">
           <h2 id="support-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Support & help</h2>
 
           <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#14171E] p-5 sm:p-6">
@@ -438,7 +426,7 @@ export function ProfileView({
           <h2 id="account-actions-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Account actions</h2>
 
           <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#14171E] divide-y divide-black/[0.06] dark:divide-white/[0.07]">
-            <AccountPasswordSettings />
+
 
             <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -482,3 +470,29 @@ export function ProfileView({
 }
 
 const labelBase = 'block text-xs font-medium text-[#646870] dark:text-[#9499A6] mb-1.5';
+
+export function ProfileView(props:ProfileViewProps) {
+  const [avatarOpen,setAvatarOpen]=useState(false);
+  if (props.settingsPage) return <SettingsView {...props}/>;
+  const {profile,onOpenSettings,onOpenActivity,onAvatarChange}=props;
+  return <div className="max-w-2xl space-y-6">
+    <header className="flex items-start justify-between gap-4 border-b border-black/10 dark:border-white/10 pb-5">
+      <div><p className="text-xs font-semibold uppercase tracking-widest text-blue-600">Your account</p><h1 className="mt-2 text-3xl font-bold">Profile</h1></div>
+      <button aria-label="Open settings" onClick={onOpenSettings} className="rounded-xl border border-black/10 dark:border-white/15 p-3"><Settings className="h-5 w-5"/></button>
+    </header>
+    <section className="rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#14171E] p-5 sm:p-7">
+      <div className="flex items-center gap-4"><button onClick={()=>setAvatarOpen(true)} aria-label="Change profile picture"><img src={profile.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover border border-black/10"/></button>
+      <div className="min-w-0"><h2 className="text-xl font-bold break-words">{profile.name}</h2><p className="text-sm opacity-70 break-all">{profile.email}</p>
+      <button onClick={onOpenSettings} className="mt-2 text-sm font-semibold text-blue-600">Edit account</button></div></div>
+      <div className="mt-6 grid grid-cols-3 gap-3 border-t border-black/10 dark:border-white/10 pt-5">{[['Tickets',props.totalTickets],['Upcoming',props.upcomingTickets],['Attended',props.attendedTickets]].map(([label,n])=><div key={label}><p className="text-xl font-bold">{n}</p><p className="text-xs opacity-70">{label}</p></div>)}</div>
+    </section>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <button onClick={onOpenActivity} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><History className="text-blue-600"/><span><strong>Activity Centre</strong><small className="block opacity-70">History and moments</small></span></button>
+      <button onClick={onOpenActivity} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><CalendarDays className="text-blue-600"/><span><strong>Attendance</strong><small className="block opacity-70">Your past events</small></span></button>
+      <button onClick={onOpenSettings} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><span className="font-semibold">Safety & security</span></button>
+    </div>
+    <AdminAccessButton onOpen={props.onOpenAdmin}/>
+    {eventEnabled && <a href="/event-studio" className="inline-block text-sm text-blue-600">Organizer event studio</a>}
+    {avatarOpen && <ChangeProfilePictureModal profile={profile} onSuccess={url=>{onAvatarChange(url);setAvatarOpen(false)}} onClose={()=>setAvatarOpen(false)}/>}
+  </div>;
+}

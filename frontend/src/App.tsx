@@ -55,10 +55,14 @@ import { OriginalFileModal } from './components/OriginalFileModal';
 import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
 import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
 
-type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/admin' | '/privacy' | '/terms';
+type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/settings' | '/admin' | '/privacy' | '/terms';
 
 export default function App() {
   const { isAuthenticated } = useConvexAuth();
+  useEffect(() => {
+    document.documentElement.dataset.textSize = localStorage.getItem("tocket_text_size") || "normal";
+    document.documentElement.dataset.reducedMotion = localStorage.getItem("tocket_reduced_motion") || "false";
+  }, []);
   const storedAvatar = useQuery(makeFunctionReference<"query">("avatars:get"), isAuthenticated ? {} : 'skip') as string | null | undefined;
   const [route, setRoute] = useState<AppRoute>(() => resolveRouteFromPathname(window.location.pathname));
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -138,7 +142,7 @@ export default function App() {
     const handlePopState = () => {
       const nextRoute = resolveRouteFromPathname(window.location.pathname);
       setRoute(nextRoute);
-      if (nextRoute === 'profile') setActiveSection(NavSection.Profile);
+      if (nextRoute === 'profile' || nextRoute === 'settings') setActiveSection(NavSection.Profile);
       else if (nextRoute === 'wallet') setActiveSection((prev) => (prev === NavSection.Profile ? NavSection.Tickets : prev));
     };
     window.addEventListener('popstate', handlePopState);
@@ -146,8 +150,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!profile && (route === 'wallet' || route === 'profile')) navigateTo('/signin', true);
-  }, [profile, route, navigateTo]);
+    if (authInitialized && !profile && (route === 'wallet' || route === 'profile' || route === 'settings')) navigateTo('/signin', true);
+  }, [profile, route, navigateTo, authInitialized]);
 
   useEffect(() => {
     applyRouteSeo(route);
@@ -155,9 +159,12 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === ThemeMode.Dark) root.classList.add('dark');
-    else root.classList.remove('dark');
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => root.classList.toggle('dark', theme === ThemeMode.Dark || (theme === ThemeMode.System && media.matches));
+    apply();
+    if (theme === ThemeMode.System) media.addEventListener('change', apply);
     saveTheme(theme);
+    return () => media.removeEventListener('change', apply);
   }, [theme]);
 
   useEffect(() => {
@@ -391,7 +398,7 @@ export default function App() {
     );
   }
 
-  if (route === 'signin' || (!profile && (route === 'wallet' || route === 'profile'))) {
+  if (route === 'signin' || (!profile && (route === 'wallet' || route === 'profile' || route === 'settings'))) {
     return (
       <>
         <SignInPage
@@ -438,7 +445,7 @@ export default function App() {
 
   if (!profile) return null;
 
-  const effectiveSection = route === 'profile' ? NavSection.Profile : activeSection;
+  const effectiveSection = (route === 'profile' || route === 'settings') ? NavSection.Profile : activeSection;
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
@@ -477,6 +484,10 @@ export default function App() {
           {effectiveSection === NavSection.Profile && (
             <ProfileView
               profile={profile}
+              settingsPage={route === 'settings'}
+              onOpenSettings={() => navigateTo('/settings')}
+              onOpenProfile={() => navigateTo('/profile')}
+              onOpenActivity={() => { setActiveSection(NavSection.History); navigateTo('/wallet'); }}
               theme={theme}
               displayPreferences={displayPreferences}
               totalTickets={tickets.length}
@@ -537,7 +548,7 @@ export default function App() {
   );
 }
 
-type AppRoute = 'landing' | 'signin' | 'signup' | 'forgot-password' | 'wallet' | 'profile' | 'admin' | 'privacy' | 'terms';
+type AppRoute = 'landing' | 'signin' | 'signup' | 'forgot-password' | 'wallet' | 'profile' | 'settings' | 'admin' | 'privacy' | 'terms';
 
 function resolveRouteFromPathname(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
@@ -546,6 +557,7 @@ function resolveRouteFromPathname(pathname: string): AppRoute {
   if (clean === '/forgot-password') return 'forgot-password';
   if (clean === '/wallet' || clean === '/app') return 'wallet';
   if (clean === '/profile') return 'profile';
+  if (clean === '/settings') return 'settings';
   if (clean === '/admin' || clean.startsWith('/admin/')) return 'admin';
   if (clean === '/privacy') return 'privacy';
   if (clean === '/terms') return 'terms';
@@ -559,6 +571,7 @@ function applyRouteSeo(route: AppRoute): void {
     signup: { title: 'Create Account — tocket', description: 'Create your personal tocket account.', robots: 'index, follow' },
     'forgot-password': { title: 'Forgot Password — tocket', description: 'Reset your tocket account password.', robots: 'noindex, follow' },
     wallet: { title: 'Your Pocket — tocket', description: 'Manage your saved event tickets.', robots: 'noindex, nofollow' },
+    settings: { title: 'Settings — tocket', description: 'Manage account settings.', robots: 'noindex, nofollow' },
     profile: { title: 'Profile & Settings — tocket', description: 'Manage your tocket profile.', robots: 'noindex, nofollow' },
     admin: { title: 'Admin Console — tocket Admin', description: 'tocket platform administration console.', robots: 'noindex, nofollow' },
     privacy: { title: 'Privacy Policy — tocket', description: 'tocket privacy policy.', robots: 'index, follow' },

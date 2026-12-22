@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { makeFunctionReference } from "convex/server";
 import { Activity, BarChart3, ExternalLink, HardDrive, LayoutDashboard, LifeBuoy, ShieldCheck, Ticket, Users } from "lucide-react";
-import { sendEmailVerification } from "firebase/auth";
+
 import { auth } from "../../firebase/config";
 import { TimeSeriesChart } from "./AdminCharts";
 
@@ -20,29 +20,10 @@ const enterRef = makeFunctionReference<"mutation">("admin:enter");
 export function AdminAccessButton({ onOpen }: { onOpen: () => void }) {
   const { isAuthenticated } = useConvexAuth();
   const access = useQuery(accessRef, isAuthenticated ? {} : "skip") as Access | undefined;
-  const [notice, setNotice] = useState("");
-  if (!access?.isSuperAdmin && !access?.needsVerification) return null;
-  const verify = async () => {
-    try {
-      if (!auth.currentUser) throw new Error();
-      await sendEmailVerification(auth.currentUser);
-      setNotice("Verification email sent. Open the link, then sign in again.");
-    } catch {
-      setNotice("Could not send verification. Please try again.");
-    }
-  };
-  return (
-    <section aria-label="Super admin access" className="rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#14171E] p-5 space-y-3">
-      <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5" /> Super admin</div>
-      <p className="text-sm text-[#646870] dark:text-[#9499A6]">
-        {access.isSuperAdmin ? "Open the administration console." : "Verify your email to enable administrator access."}
-      </p>
-      <button type="button" onClick={access.isSuperAdmin ? onOpen : () => void verify()} className="rounded-xl bg-[#1A56DB] px-4 py-2.5 text-sm font-semibold text-white">
-        {access.isSuperAdmin ? "Open super admin console" : "Send verification email"}
-      </button>
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-    </section>
-  );
+  if (!access?.isSuperAdmin) return null;
+  return <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 rounded-2xl border border-black/10 dark:border-white/15 p-4 text-left font-semibold">
+    <ShieldCheck className="h-5 w-5 text-blue-600"/> Admin dashboard
+  </button>;
 }
 
 const sections = [

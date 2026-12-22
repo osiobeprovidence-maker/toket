@@ -1,10 +1,7 @@
 import { mutationGeneric, queryGeneric } from "convex/server";
 
+import { isSuperAdmin } from "./adminPolicy";
 const SUPER_ADMIN_EMAIL = "riderezzy@gmail.com";
-
-function isSuperAdmin(identity: { email?: string; emailVerified?: boolean } | null) {
-  return identity?.emailVerified === true && identity.email?.toLowerCase() === SUPER_ADMIN_EMAIL;
-}
 
 export const access = queryGeneric({
   args: {},

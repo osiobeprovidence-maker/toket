@@ -206,11 +206,8 @@ export function restoreSampleTickets(accountId: string): Ticket[] {
 export function loadTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    if (saved === ThemeMode.Dark || saved === ThemeMode.Light) return saved;
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return ThemeMode.Dark;
-    }
-    return ThemeMode.Light;
+    if (saved === ThemeMode.Dark || saved === ThemeMode.Light || saved === ThemeMode.System) return saved;
+    return ThemeMode.System;
   } catch {
     return ThemeMode.Light;
   }

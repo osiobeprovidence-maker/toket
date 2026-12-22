@@ -8,6 +8,7 @@ export enum NavSection {
 export enum ThemeMode {
   Light = 'light',
   Dark = 'dark',
+  System = 'system',
 }
 
 export enum TimeFormatPreference {
