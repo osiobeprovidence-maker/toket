@@ -9,6 +9,7 @@ import { ChangeProfilePictureModal } from './ChangeProfilePictureModal';
 import { AccountPasswordSettings } from './auth/AccountPasswordSettings';
 import { AdminAccessButton } from './admin/SecureAdminConsole';
 import { eventEnabled } from './events/EventExperience';
+import { auth } from '../firebase/config';
 import { SettingsExtras } from './SettingsExtras';
 import { EventPreferences } from './events/EventPreferences';
 
@@ -86,6 +87,7 @@ function SettingsView({
   profile, onOpenProfile, theme, displayPreferences, totalTickets, upcomingTickets, attendedTickets,
   onChangeTheme, onChangeDisplayPreferences, onUpdateProfile, onLogout, onDeleteAccount, onRestoreSamples, onReturnHome, onOpenAdmin, onAvatarChange,
 }: ProfileViewProps) {
+  useEffect(()=>{ const id=window.location.hash.slice(1); if(id) requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView()); },[]);
   const [isEditing, setIsEditing] = useState(false);
   const [nameInput, setNameInput] = useState(profile.name);
   const [emailInput, setEmailInput] = useState(profile.email);
@@ -309,7 +311,7 @@ function SettingsView({
             <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h3 className="font-display text-base font-semibold text-[#0A0A0B] dark:text-[#F5F6F8]">Theme</h3>
-                <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6]">Switch between light and dark wallet surfaces.</p>
+                <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6]">Choose light, dark or your device theme.</p>
               </div>
               <div role="group" aria-label="Theme selection" className="inline-flex items-center gap-1 rounded-xl bg-black/[0.04] dark:bg-white/[0.06] p-1 self-start sm:self-auto">
                 <button type="button" onClick={() => onChangeTheme(ThemeMode.Light)} aria-pressed={theme === ThemeMode.Light} className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${theme === ThemeMode.Light ? 'bg-white text-[#0A0A0B] shadow-xs' : 'text-[#646870] dark:text-[#9499A6] hover:text-[#0A0A0B] dark:hover:text-[#F5F6F8]'}`}><Sun className="h-3.5 w-3.5" aria-hidden="true" /><span>Light</span></button>
@@ -332,7 +334,7 @@ function SettingsView({
             <div className="p-5 sm:p-6 space-y-4">
               <div>
                 <h3 className="font-display text-base font-semibold text-[#0A0A0B] dark:text-[#F5F6F8]">Local browser storage</h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#646870] dark:text-[#9499A6]">This prototype keeps your tickets and preferences in browser <code className="font-mono">localStorage</code> (~{storageKB} KB used for this wallet). Data is local to this browser.</p>
+                <p className="mt-1 text-xs leading-relaxed text-[#646870] dark:text-[#9499A6]">Browser storage currently uses ~{storageKB} KB. Signed-in tickets also sync to your account.</p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 {!confirmRestore ? (
@@ -355,7 +357,7 @@ function SettingsView({
             <div id="security-settings" className="space-y-3"><SettingsExtras category="Security"/><AccountPasswordSettings/></div>
         <div id="accessibility-settings"><SettingsExtras category="Accessibility"/></div>
         <section aria-labelledby="support-section-heading" className="space-y-3">
-          <h2 id="support-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Support & help</h2>
+          <h2 id="support-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Support & help</h2><SettingsExtras category="Help"/>
 
           <div className="rounded-2xl border border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#14171E] p-5 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -439,7 +441,7 @@ function SettingsView({
             <div className="rounded-2xl border border-red-200/80 dark:border-red-500/25 bg-red-50/40 dark:bg-red-500/[0.04] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h3 className="font-display text-base font-semibold text-red-700 dark:text-red-400">Delete account</h3>
-                <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6]">Permanently delete this local prototype account and all tickets saved in its wallet.</p>
+                <p className="mt-0.5 text-sm text-[#646870] dark:text-[#9499A6]">Permanently delete your account and associated wallet data.</p>
               </div>
               <button type="button" onClick={() => setIsDeleteDialogOpen(true)} className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 dark:border-red-500/35 bg-white dark:bg-[#14171E] px-4 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/15 transition-colors self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer"><Trash2 className="h-3.5 w-3.5" aria-hidden="true" /><span>Delete account</span></button>
             </div>
@@ -482,7 +484,7 @@ export function ProfileView(props:ProfileViewProps) {
     </header>
     <section className="rounded-3xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#14171E] p-5 sm:p-7">
       <div className="flex items-center gap-4"><button onClick={()=>setAvatarOpen(true)} aria-label="Change profile picture"><img src={profile.avatarUrl} alt="" className="h-20 w-20 rounded-full object-cover border border-black/10"/></button>
-      <div className="min-w-0"><h2 className="text-xl font-bold break-words">{profile.name}</h2><p className="text-sm opacity-70 break-all">{profile.email}</p>
+      <div className="min-w-0"><h2 className="text-xl font-bold break-words">{profile.name} {auth.currentUser?.emailVerified && <span className="ml-1 text-xs font-medium text-blue-600">✓ Email verified</span>}</h2><p className="text-sm opacity-70 break-all">{profile.email}</p>
       <button onClick={onOpenSettings} className="mt-2 text-sm font-semibold text-blue-600">Edit account</button></div></div>
       <div className="mt-6 grid grid-cols-3 gap-3 border-t border-black/10 dark:border-white/10 pt-5">{[['Tickets',props.totalTickets],['Upcoming',props.upcomingTickets],['Attended',props.attendedTickets]].map(([label,n])=><div key={label}><p className="text-xl font-bold">{n}</p><p className="text-xs opacity-70">{label}</p></div>)}</div>
     </section>

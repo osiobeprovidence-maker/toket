@@ -8,6 +8,7 @@ import { getResolvedFileUrl } from '../services/walletStorage';
 import { EventArtwork } from './EventArtwork';
 
 interface HistoryViewProps {
+  initialTab?: 'History' | 'Moments';
   tickets: Ticket[];
   onSelectTicket: (ticket: Ticket) => void;
   onToggleAttended: (ticketId: string) => void;
@@ -130,7 +131,7 @@ function TicketHistory({ tickets, onSelectTicket, onToggleAttended }: HistoryVie
 type CentreData={events:{ticketId:string;eventId:string;name:string;date:string;venue:string;admittedAt?:number}[];moments:{id:string;eventId:string;storageId:string;caption:string;createdAt:number;eventName?:string}[];interactions:{id:string;kind:string;at:number;eventId:string}[]};
 export function HistoryView(props:HistoryViewProps) {
   const data=useQuery(eventRef('activityCentre:centre')) as CentreData|undefined;
-  const [tab,setTab]=useState<'History'|'Moments'>('History');
+  const [tab,setTab]=useState<'History'|'Moments'>(props.initialTab || 'History');
   const [filter,setFilter]=useState('All');
   const [opened,setOpened]=useState<string|null>(null);
   const tickets=props.tickets.filter(t=>!t.isSample);

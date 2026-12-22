@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as activityCentre from "../activityCentre.js";
 import type * as admin from "../admin.js";
 import type * as avatars from "../avatars.js";
 import type * as crons from "../crons.js";
