@@ -31,6 +31,8 @@ import type * as sharedExperience from "../sharedExperience.js";
 import type * as sharedMediaEdits from "../sharedMediaEdits.js";
 import type * as tickets from "../tickets.js";
 import type * as wallet from "../wallet.js";
+import type * as wrapped from "../wrapped.js";
+import type * as wrappedRules from "../wrappedRules.js";
 
 import type {
   ApiFromModules,
@@ -62,6 +64,8 @@ declare const fullApi: ApiFromModules<{
   sharedMediaEdits: typeof sharedMediaEdits;
   tickets: typeof tickets;
   wallet: typeof wallet;
+  wrapped: typeof wrapped;
+  wrappedRules: typeof wrappedRules;
 }>;
 
 /**

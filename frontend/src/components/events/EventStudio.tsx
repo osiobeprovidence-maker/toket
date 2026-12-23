@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { CalendarCog, ClipboardList } from 'lucide-react';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { eventRef } from './EventExperience';
+import { eventInstant, localParts } from '../../../convex/eventClock';
 
 const input='w-full rounded-xl border border-black/15 dark:border-white/15 bg-transparent px-3 py-2 text-sm';
 const btn='rounded-xl bg-blue-600 px-4 py-2 text-white font-semibold text-sm';
@@ -14,9 +15,11 @@ export function EventStudio() {
   const scan=useMutation(eventRef('eventExperience:scan'));
   const announce=useMutation(eventRef('eventExperience:announce'));
   const guide=useMutation(eventRef('eventExperience:updateGuide'));
+  const lifecycle=useMutation(eventRef('eventExperience:setLifecycle'));
+  const regenerate=useMutation(eventRef('eventExperience:regenerateWrapped'));
   const [selected,setSelected]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
   const [form,setForm]=useState({name:'',date:'',time:'',venue:'',zone:Intl.DateTimeFormat().resolvedOptions().timeZone,
-    organizer:'',guide:'',mapUrl:'',description:'',coverUrl:'',owner:'',ticketId:'',scanCode:'',announcement:''});
+    organizer:'',guide:'',mapUrl:'',description:'',coverUrl:'',owner:'',ticketId:'',scanCode:'',announcement:'',endDate:'',endTime:'',status:'scheduled'});
   const change=(key:keyof typeof form,value:string)=>setForm(f=>({...f,[key]:value}));
   async function run(fn:()=>Promise<unknown>) {
     setBusy(true);setMessage('');
@@ -24,6 +27,13 @@ export function EventStudio() {
   }
   const field=(key:keyof typeof form,label:string,type='text')=><label className="block text-sm space-y-1"><span>{label}</span>
     <input className={input} type={type} value={form[key]} onChange={e=>change(key,e.target.value)}/></label>;
+  function selectEvent(id:string) {
+    setSelected(id);
+    const event=events?.find(e=>e._id===id);
+    if(!event)return;
+    const end=event.endAt?localParts(event.endAt,event.zone):null;
+    setForm(f=>({...f,date:event.date,time:event.time,zone:event.zone,endDate:end?.date||'',endTime:end?.time||'',status:event.status||'scheduled'}));
+  }
   if(isLoading) return <main className="p-6">Checking access…</main>;
   if(!isAuthenticated) return <main className="p-6"><p>Sign in to manage events.</p><a href="/signin" className={btn}>Sign in</a></main>;
   return <main className="mx-auto max-w-2xl p-5 sm:p-8 space-y-5 text-[#101319] dark:text-white">
@@ -46,12 +56,25 @@ export function EventStudio() {
       </form>
     </details>}
     <label className="block text-sm">Managed event
-      <select className={input} value={selected} onChange={e=>setSelected(e.target.value)}>
+      <select className={input} value={selected} onChange={e=>selectEvent(e.target.value)}>
         <option value="">Select an event</option>{events?.map(e=><option key={e._id} value={e._id}>{e.name}</option>)}
       </select>
     </label>
     {events?.length===0 && <div className="flex gap-3 rounded-2xl border border-black/10 dark:border-white/15 p-4"><ClipboardList className="h-5 w-5 shrink-0 text-blue-600"/><div><p className="font-semibold">No events assigned yet</p><p className="mt-1 text-sm opacity-70">Your events will appear here when you are assigned as an organizer.</p></div></div>}
     {selected && <>
+      <form className="space-y-3 rounded-2xl border border-black/15 dark:border-white/15 p-4" onSubmit={e=>{e.preventDefault();void run(async()=>{
+        const endAt=eventInstant(form.endDate,form.endTime,form.zone);
+        if(endAt===null)throw Error('Enter a valid event end date and time.');
+        await lifecycle({eventId:selected,date:form.date,time:form.time,zone:form.zone,endAt,status:form.status});
+      })}}>
+        <h2 className="text-xl font-bold">Event schedule</h2>
+        <p className="text-sm opacity-70">Wrapped becomes available after the scheduled end. Schedule changes invalidate older recaps.</p>
+        {field('date','Start date','date')}{field('time','Start time','time')}{field('zone','Venue time zone')}
+        {field('endDate','End date','date')}{field('endTime','End time','time')}
+        <label className="block text-sm">Event status<select className={input} value={form.status} onChange={e=>change('status',e.target.value)}><option value="scheduled">Scheduled</option><option value="cancelled">Cancelled</option></select></label>
+        <button disabled={busy} className={btn}>Save schedule</button>
+        <button type="button" disabled={busy} className="ml-2 rounded-xl border border-black/15 px-4 py-2 text-sm dark:border-white/15" onClick={()=>void run(()=>regenerate({eventId:selected}))}>Regenerate Wrapped</button>
+      </form>
       {access?.isSuperAdmin && <form className="space-y-3 rounded-2xl border border-black/15 dark:border-white/15 p-4" onSubmit={e=>{e.preventDefault();void run(async()=>{
         const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
         await link({eventId:selected,owner:form.owner,ticketId:form.ticketId,scanCode:code});

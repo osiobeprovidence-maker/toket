@@ -1,6 +1,7 @@
 import { mutation as mutationGeneric, query as queryGeneric } from "./_generated/server";
 import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
+import { eventInstant } from "./eventClock";
 
 async function identity(ctx: any) {
   const user = await ctx.auth.getUserIdentity();
@@ -53,6 +54,21 @@ export const create = mutationGeneric({
     return await ctx.db.insert("experienceEvents", { ...a, name:a.name.trim().slice(0,150), venue:a.venue.trim().slice(0,200), guide:a.guide.slice(0,12000), mapUrl:a.mapUrl.slice(0,1000) });
   },
 });
+export const setLifecycle=mutationGeneric({
+  args:{eventId:v.id("experienceEvents"),date:v.string(),time:v.string(),zone:v.string(),endAt:v.number(),status:v.union(v.literal("scheduled"),v.literal("cancelled"))},
+  handler:async(ctx,a)=>{
+    const u=await identity(ctx),event=await organizer(ctx,a.eventId,u);
+    const start=eventInstant(a.date,a.time,a.zone);
+    if(start===null || !Number.isFinite(a.endAt) || a.endAt<=start) throw new Error("Set a valid end time after the event starts.");
+    if(event.date===a.date && event.time===a.time && event.zone===a.zone && event.endAt===a.endAt && (event.status||"scheduled")===a.status) return;
+    await ctx.db.patch(event._id,{date:a.date,time:a.time,zone:a.zone,endAt:a.endAt,status:a.status,wrappedRevision:(event.wrappedRevision||0)+1});
+  },
+});
+export const regenerateWrapped=mutationGeneric({args:{eventId:v.id("experienceEvents")},handler:async(ctx,{eventId})=>{
+  const u=await identity(ctx),event=await organizer(ctx,eventId,u);
+  if(event.status==="cancelled" || !event.endAt || Date.now()<event.endAt)throw new Error("The event has not completed.");
+  await ctx.db.patch(eventId,{wrappedRevision:(event.wrappedRevision||0)+1});
+}});
 export const managed = queryGeneric({ args:{}, handler:async ctx => {
   const u=await identity(ctx);
   if (admin(u)) return await ctx.db.query("experienceEvents").take(100);
@@ -115,9 +131,13 @@ export const activity = mutationGeneric({
   args:{eventId:v.id("experienceEvents"), activity:v.string(), dismiss:v.boolean()},
   handler:async(ctx,a)=>{
     const u=await identity(ctx);const p=await access(ctx,a.eventId,u.tokenIdentifier);
+    const event=await ctx.db.get(a.eventId);
+    if(event?.status==="cancelled" || (event?.endAt && Date.now()>=event.endAt))throw new Error("This event has ended or was cancelled.");
     if (!p.confirmedAt || !["arrived","entrance","venue","stage","atmosphere","friends","discover","share"].includes(a.activity)) throw new Error("Confirm admission first.");
-    await ctx.db.patch(p._id,a.dismiss ? {dismissed:[...new Set([...p.dismissed,a.activity])],completed:p.completed.filter((x:string)=>x!==a.activity)} :
-      {completed:[...new Set([...p.completed,a.activity])],dismissed:p.dismissed.filter((x:string)=>x!==a.activity)});
+    const times={...p.activityTimes};
+    if(a.dismiss) delete times[a.activity]; else if(!times[a.activity]) times[a.activity]=Date.now();
+    await ctx.db.patch(p._id,a.dismiss ? {dismissed:[...new Set([...p.dismissed,a.activity])],completed:p.completed.filter((x:string)=>x!==a.activity),activityTimes:times} :
+      {completed:[...new Set([...p.completed,a.activity])],dismissed:p.dismissed.filter((x:string)=>x!==a.activity),activityTimes:times});
   },
 });
 export const follow = mutationGeneric({

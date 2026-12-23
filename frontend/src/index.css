@@ -53,3 +53,12 @@ html[data-reduced-motion="true"] *, html[data-reduced-motion="true"] *::before, 
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
+
+@keyframes wrappedEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.wrapped-slide { animation: wrappedEnter 220ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-slide { animation: none; }
+}

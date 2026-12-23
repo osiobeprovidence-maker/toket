@@ -5,6 +5,7 @@ import { makeFunctionReference } from 'convex/server';
 import { CalendarDays, Check, Compass, Image, MapPin, Music, Share2, Sparkles, Users, X } from 'lucide-react';
 import { auth } from '../../firebase/config';
 import type { Ticket } from '../../types/ticket';
+import { WrappedEntry } from './TocketWrapped';
 
 export const eventEnabled = import.meta.env.VITE_EVENT_EXPERIENCE === 'true';
 export const eventRef = (name:string) => makeFunctionReference(name) as any;
@@ -43,6 +44,7 @@ export function EventExperienceEntry({ticket}:{ticket:Ticket}) {
     <Countdown date={linked?.event.date || ticket.eventDate} time={linked?.event.time || ticket.eventTime} zone={linked?.event.zone}/>
     {linked ? <button className={button} onClick={()=>setOpen(true)}><Sparkles className="inline h-4 w-4 mr-2"/>Event experience</button> :
       linked===null && <p className="text-xs opacity-70">An organizer can link this ticket to an event experience.</p>}
+    {linked && <WrappedEntry ticket={ticket}/>}
     {open && linked && createPortal(<Experience linked={linked} ticket={ticket} close={()=>setOpen(false)}/>,document.body)}
   </div>;
 }

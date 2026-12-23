@@ -30,6 +30,7 @@ async function ticketPass(ctx:Ctx,eventId:Id<"experienceEvents">,owner:string){
 }
 function demoEnabled(){return process.env.TOCKET_DEMO_SEED==="enabled" && process.env.CONVEX_CLOUD_URL==="https://kindhearted-setter-792.eu-west-1.convex.cloud";}
 function phaseAllowed(event:any,phase:string,pass:any,now:number){
+  if(event.status==="cancelled" || (event.endAt && now>=event.endAt))return false;
   if(event.demo && demoEnabled())return true;
   const local=localParts(now,event.zone);
   if(phase==="before") return local.date<=event.date;
