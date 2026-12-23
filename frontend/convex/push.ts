@@ -35,7 +35,7 @@ export const send = internalActionGeneric({
     if (!data) return;
     await Promise.all(data.subscriptions.map(async (s: any) => {
       try {
-        const body = encrypt(JSON.stringify({ title: data.title, body: data.body, url: "/wallet" }), s.p256dh, s.auth);
+        const body = encrypt(JSON.stringify({ title: data.title, body: data.body, url: "/wallet/inbox" }), s.p256dh, s.auth);
         const res = await fetch(s.endpoint, { method: "POST", redirect: "error", headers: { Authorization: vapid(s.endpoint), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400" }, body });
         if (res.status === 404 || res.status === 410) await ctx.runMutation(ref("notifications:prune"), { id: s._id });
         else if (!res.ok) console.error("Push delivery failed", res.status);

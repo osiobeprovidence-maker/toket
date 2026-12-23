@@ -56,7 +56,7 @@ import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
 import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
 import { WhatsNew } from './components/WhatsNew';
 
-type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
+type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/wallet/inbox' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
 
 export default function App() {
   const { isAuthenticated } = useConvexAuth();
@@ -68,6 +68,10 @@ export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => resolveRouteFromPathname(window.location.pathname));
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const trackAccount = useMutation(makeFunctionReference<"mutation">("admin:trackAccount"));
+  const configureNotifications = useMutation(makeFunctionReference<"mutation">("notifications:configure"));
+  useEffect(() => {
+    if (isAuthenticated) void configureNotifications({zone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}).catch(() => {});
+  }, [isAuthenticated, configureNotifications]);
   useEffect(() => {
     if (isAuthenticated && profile?.id) void trackAccount({}).catch(() => {});
   }, [isAuthenticated, profile?.id, trackAccount]);
@@ -116,7 +120,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
   const [activeSection, setActiveSection] = useState<NavSection>(() =>
-    resolveRouteFromPathname(window.location.pathname) === 'activity' ? NavSection.Activity : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
+    window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' ? NavSection.Inbox : resolveRouteFromPathname(window.location.pathname) === 'activity' ? NavSection.Activity : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
   );
   const [signInPrefillEmail, setSignInPrefillEmail] = useState('');
 
@@ -145,7 +149,7 @@ export default function App() {
       setRoute(nextRoute);
       if (nextRoute === 'profile' || nextRoute === 'settings') setActiveSection(NavSection.Profile);
       else if (nextRoute === 'activity') setActiveSection(NavSection.Activity);
-      else if (nextRoute === 'wallet') setActiveSection((prev) => (prev === NavSection.Profile ? NavSection.Tickets : prev));
+      else if (nextRoute === 'wallet') setActiveSection(window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' ? NavSection.Inbox : NavSection.Tickets);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -268,7 +272,7 @@ export default function App() {
     const nextSection = isPastEvent(newTicket.eventDate) ? NavSection.Activity : NavSection.Tickets;
     setActiveSection(nextSection);
     if (nextSection === NavSection.Activity) navigateTo('/activity');
-    else if (route !== 'wallet') navigateTo('/wallet');
+    else navigateTo('/wallet');
   };
 
   const handleUpdateTicket = (updated: Ticket) => {
@@ -364,7 +368,8 @@ export default function App() {
     setActiveSection(section);
     if (section === NavSection.Profile) navigateTo('/profile');
     else if (section === NavSection.Activity) navigateTo('/activity');
-    else if (route !== 'wallet') navigateTo('/wallet');
+    else if (section === NavSection.Inbox) navigateTo('/wallet/inbox');
+    else navigateTo('/wallet');
   };
 
   const toastBanner = toastMessage ? (
@@ -485,7 +490,7 @@ export default function App() {
             />
           )}
 
-          {effectiveSection === NavSection.Inbox && <NotificationInbox />}
+          {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} onOpenActivity={()=>{setActiveSection(NavSection.Activity);navigateTo('/activity');}} />}
           {effectiveSection === NavSection.Activity && (
             <HistoryView tickets={tickets} onSelectTicket={handleOpenTicketDetails} onToggleAttended={handleToggleAttended} />
           )}
@@ -564,7 +569,7 @@ function resolveRouteFromPathname(pathname: string): AppRoute {
   if (clean === '/signin') return 'signin';
   if (clean === '/signup') return 'signup';
   if (clean === '/forgot-password') return 'forgot-password';
-  if (clean === '/wallet' || clean === '/app') return 'wallet';
+  if (clean === '/wallet' || clean === '/wallet/inbox' || clean === '/app') return 'wallet';
   if (clean === '/activity' || clean === '/history') return 'activity';
   if (clean === '/profile') return 'profile';
   if (clean === '/settings') return 'settings';
