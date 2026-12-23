@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { Bell, BellOff, CalendarDays, Check, CheckCheck, Clock, MapPin, Megaphone, Ticket, Trash2 } from 'lucide-react';
+import { Bell, BellOff, CalendarDays, Check, CheckCheck, Clock, MapPin, Megaphone, Settings, Ticket, Trash2 } from 'lucide-react';
 import { EventPreferences } from './events/EventPreferences';
 
 const ref=(name:string)=>makeFunctionReference(name) as any;
@@ -32,6 +32,7 @@ export function NotificationInbox({onOpenTicket,onOpenActivity}:{onOpenTicket:(i
   const readAll=useMutation(ref('notifications:readAll'));
   const remove=useMutation(ref('notifications:remove'));
   const [filter,setFilter]=useState<Filter>('All');
+  const [settingsOpen,setSettingsOpen]=useState(false);
   const [device,setDevice]=useState<'checking'|'enabled'|'blocked'|'available'|'unsupported'>('checking');
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
   useEffect(()=>{
@@ -111,13 +112,14 @@ export function NotificationInbox({onOpenTicket,onOpenActivity}:{onOpenTicket:(i
   return <section className="mx-auto w-full max-w-4xl space-y-6 py-2 sm:py-4">
     <header className="flex items-start gap-4 border-b border-black/10 dark:border-white/10 pb-6">
       <span className="rounded-2xl bg-blue-500/10 p-3 text-blue-600 dark:text-blue-400"><Bell className="h-6 w-6"/></span>
-      <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">Your updates</p>
+      <div className="min-w-0 flex-1"><p className="text-xs font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">Your updates</p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Notification inbox</h1>
         <p className="mt-1 text-sm text-[#646870] dark:text-[#a2a8b4]">Manage reminders and keep up with your events.</p></div>
+      <button type="button" aria-label="Notification settings" title="Notification settings" aria-expanded={settingsOpen} aria-controls="notification-settings-panel" onClick={()=>setSettingsOpen(v=>!v)}
+        className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 '+(settingsOpen?'border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400':'border-black/10 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10')}><Settings className="h-5 w-5"/></button>
     </header>
     {message && <p role="status" className="rounded-xl border border-blue-500/20 bg-blue-500/10 p-3 text-sm">{message}</p>}
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.85fr)] lg:items-start">
-    <div className="space-y-5 lg:order-2">
+    {settingsOpen && <div id="notification-settings-panel" className="grid gap-5 lg:grid-cols-2 lg:items-start">
       <EventPreferences/>
       <section className="self-start rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#15181e] p-5 sm:p-6">
         <span className="inline-flex rounded-xl bg-blue-500/10 p-2.5 text-blue-600 dark:text-blue-400"><Bell className="h-5 w-5"/></span>
@@ -126,8 +128,8 @@ export function NotificationInbox({onOpenTicket,onOpenActivity}:{onOpenTicket:(i
         {device==='blocked' && <p className="mt-2 text-sm">Change notification permission in your browser’s site settings.</p>}
         {(device==='available'||device==='enabled') && <button disabled={busy} onClick={()=>void toggleDevice()} className="mt-4 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">{busy?'Updating…':device==='enabled'?'Turn off device notifications':'Enable device notifications'}</button>}
       </section>
-    </div>
-    <section className="space-y-4 lg:order-1">
+    </div>}
+    <section className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold">Notifications</h2><p className="text-xs opacity-70">{unread} unread</p></div>
         <button disabled={!unread || busy} onClick={()=>void action(async()=>{while(await readAll({})===100) { /* Process the next batch. */ }})} className="inline-flex items-center gap-2 rounded-xl border border-black/10 dark:border-white/15 px-3 py-2 text-sm font-semibold text-blue-600 dark:text-blue-400 disabled:opacity-45"><CheckCheck className="h-4 w-4"/>Mark all as read</button></header>
       <div role="group" aria-label="Filter notifications" className="inline-flex gap-1 rounded-xl bg-black/5 dark:bg-white/10 p-1">
@@ -156,6 +158,5 @@ export function NotificationInbox({onOpenTicket,onOpenActivity}:{onOpenTicket:(i
           </article>;
         })}</div>}
     </section>
-    </div>
   </section>;
 }
