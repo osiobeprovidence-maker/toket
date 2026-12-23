@@ -36,7 +36,11 @@ export const friends=query({args:{},handler:async ctx=>{
   const u=await ctx.auth.getUserIdentity();if(!u)return [];
   const sent=await ctx.db.query("eventConnections").withIndex("by_pair",q=>q.eq("owner",u.tokenIdentifier)).take(100);
   const received=await ctx.db.query("eventConnections").withIndex("by_target",q=>q.eq("target",u.tokenIdentifier)).take(100);
-  const owners=new Set([...sent.filter(c=>c.accepted).map(c=>c.target),...received.filter(c=>c.accepted).map(c=>c.owner)]);
+  const invitesSent=await ctx.db.query("experienceInvites").withIndex("by_from",q=>q.eq("from",u.tokenIdentifier)).order("desc").take(200);
+  const invitesAccepted=await ctx.db.query("experienceInvites").withIndex("by_accepted",q=>q.eq("acceptedBy",u.tokenIdentifier)).order("desc").take(200);
+  const owners=new Set([...sent.filter(c=>c.accepted).map(c=>c.target),...received.filter(c=>c.accepted).map(c=>c.owner),
+    ...invitesSent.filter(i=>i.status==="accepted" && i.acceptedBy).map(i=>i.acceptedBy!),
+    ...invitesAccepted.filter(i=>i.status==="accepted").map(i=>i.from)]);
   const result:{owner:string;name:string}[]=[];
   for(const owner of owners){const m=await ctx.db.query("members").withIndex("by_subject",q=>q.eq("subject",owner)).first();
     const p=await ctx.db.query("eventProfiles").withIndex("by_owner",q=>q.eq("owner",owner)).first();

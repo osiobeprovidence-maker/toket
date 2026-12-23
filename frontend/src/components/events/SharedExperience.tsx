@@ -109,7 +109,15 @@ function Scanner({onScan,onError}:{onScan:(value:string)=>void;onError:(message:
 }
 export function ProfileInvitation(){
   const [open,setOpen]=useState(false);
-  return <><button className={outline} onClick={()=>setOpen(true)}><QrCode className="inline w-4 h-4 mr-2"/>Add friends</button>{open&&<InvitePanel close={()=>setOpen(false)}/>}</>;
+  const {isAuthenticated}=useConvexAuth();
+  const friends=useQuery(ref('contacts:friends'),isAuthenticated?{}:'skip') as {owner:string;name:string}[]|undefined;
+  return <section className="rounded-2xl border border-black/10 dark:border-white/15 p-4 sm:p-5 space-y-4">
+    <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Users className="text-blue-600"/><div><h2 className="font-bold">Friends</h2><p className="text-xs opacity-70">{friends ? `${friends.length} connected` : 'Loading connections…'}</p></div></div>
+      <button className={outline} onClick={()=>setOpen(true)}><QrCode className="inline w-4 h-4 mr-2"/>Add friends</button></header>
+    {friends?.length===0 && <p className="text-sm opacity-70">Friends appear here after they accept your invitation.</p>}
+    {!!friends?.length && <ul className="divide-y divide-black/10 dark:divide-white/10">{friends.map(friend=><li key={friend.owner} className="flex items-center gap-3 py-3"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/10 font-semibold text-blue-600">{friend.name.charAt(0).toUpperCase()}</span><span className="text-sm font-medium">{friend.name}</span></li>)}</ul>}
+    {open&&<InvitePanel close={()=>setOpen(false)}/>}
+  </section>;
 }
 class ExperienceBoundary extends Component<{children:ReactNode},{failed:boolean}> {
   state={failed:false};
