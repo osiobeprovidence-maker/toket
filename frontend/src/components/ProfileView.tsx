@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Settings, History, CalendarDays, Monitor, AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X, Camera, CalendarCog } from 'lucide-react';
+import { Settings, CalendarDays, Monitor, AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X, Camera } from 'lucide-react';
 import { DisplayPreferences, ThemeMode, TimeFormatPreference, UserProfile } from '../types/ticket';
 import { getEstimatedStorageUsageKB } from '../services/walletStorage';
 import { AuthResult, changeAccountPassword, clearAccountAvatar, evaluatePasswordStrength, fetchMySupportRequests, hasPasswordConfigured, isValidEmail, MIN_PASSWORD_LENGTH, submitUserSupportRequest, updateAccountAvatar, UserSupportRequestItem } from '../services/authService';
@@ -8,7 +8,8 @@ import { LogoutConfirmDialog } from './LogoutConfirmDialog';
 import { ChangeProfilePictureModal } from './ChangeProfilePictureModal';
 import { AccountPasswordSettings } from './auth/AccountPasswordSettings';
 import { AdminAccessButton } from './admin/SecureAdminConsole';
-import { eventEnabled } from './events/EventExperience';
+import { eventEnabled, eventRef } from './events/EventExperience';
+import { useConvexAuth, useQuery } from 'convex/react';
 import { auth } from '../firebase/config';
 import { ProfileInvitation } from './events/SharedExperience';
 import { SettingsExtras } from './SettingsExtras';
@@ -304,7 +305,7 @@ function SettingsView({
         </section>
 
 
-        {eventEnabled && <><div id="privacy-settings"><EventPreferences mode="Privacy"/></div><div id="notification-settings"><EventPreferences mode="Notifications"/></div><div id="content-settings"><EventPreferences mode="Content"/></div><a className="inline-block rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm" href="/event-studio">Organizer event studio</a></>}
+        {eventEnabled && <><div id="privacy-settings"><EventPreferences mode="Privacy"/></div><div id="notification-settings"><EventPreferences mode="Notifications"/></div><div id="content-settings"><EventPreferences mode="Content"/></div><OrganizerStudioLink/></>}
         <section aria-labelledby="preferences-section-heading" className="space-y-3">
           <h2 id="preferences-section-heading" className="text-xs font-semibold uppercase tracking-wider text-[#646870] dark:text-[#9499A6]">Preferences</h2>
 
@@ -474,6 +475,14 @@ function SettingsView({
 
 const labelBase = 'block text-xs font-medium text-[#646870] dark:text-[#9499A6] mb-1.5';
 
+function OrganizerStudioLink() {
+  const {isAuthenticated}=useConvexAuth();
+  const events=useQuery(eventRef('eventExperience:managed'),isAuthenticated?{}:'skip') as unknown[]|undefined;
+  const access=useQuery(eventRef('admin:access'),isAuthenticated?{}:'skip') as {isSuperAdmin?:boolean}|undefined;
+  if(!access?.isSuperAdmin&&!events?.length)return null;
+  return <a className="inline-block rounded-xl border border-black/15 dark:border-white/15 px-4 py-2 text-sm" href="/event-studio">Organizer event studio</a>;
+}
+
 export function ProfileView(props:ProfileViewProps) {
   const [avatarOpen,setAvatarOpen]=useState(false);
   if (props.settingsPage) return <SettingsView {...props}/>;
@@ -490,10 +499,8 @@ export function ProfileView(props:ProfileViewProps) {
       <div className="mt-6 grid grid-cols-3 gap-3 border-t border-black/10 dark:border-white/10 pt-5">{[['Tickets',props.totalTickets],['Upcoming',props.upcomingTickets],['Attended',props.attendedTickets]].map(([label,n])=><div key={label}><p className="text-xl font-bold">{n}</p><p className="text-xs opacity-70">{label}</p></div>)}</div>
     </section>
     <div className="grid gap-3 sm:grid-cols-2">
-      <button onClick={onOpenActivity} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><History className="text-blue-600"/><span><strong>Activity Centre</strong><small className="block opacity-70">History and moments</small></span></button>
       <button onClick={onOpenActivity} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><CalendarDays className="text-blue-600"/><span><strong>Attendance</strong><small className="block opacity-70">Your past events</small></span></button>
       <button onClick={onOpenSettings} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><span className="font-semibold">Safety & security</span></button>
-      <a href="/event-studio" className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left hover:bg-black/5 dark:hover:bg-white/5"><CalendarCog className="shrink-0 text-blue-600"/><span><strong>Organizer event studio</strong><small className="block opacity-70">Manage your events and guides</small></span></a>
       <button onClick={()=>window.dispatchEvent(new Event('tocket:whats-new'))} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left hover:bg-black/5 dark:hover:bg-white/5"><AlertCircle className="shrink-0 text-blue-600"/><span><strong>What’s new</strong><small className="block opacity-70">Read the latest updates</small></span></button>
     </div>
     {eventEnabled && <ProfileInvitation/>}

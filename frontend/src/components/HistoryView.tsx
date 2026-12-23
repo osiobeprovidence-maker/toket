@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from 'convex/react';
-import { SharedSpaces } from './events/SharedExperience';
-import { eventEnabled } from './events/EventExperience';
 import { eventRef, PrivateMedia } from './events/EventExperience';
 import { Activity, CalendarDays, Image, MessageCircle, Heart, Check, Clock, Search, X } from 'lucide-react';
 import { Ticket } from '../types/ticket';
@@ -170,7 +168,6 @@ export function HistoryView(props:HistoryViewProps) {
       <details className="rounded-2xl border border-black/10 dark:border-white/10 p-4"><summary className="cursor-pointer font-semibold">Past tickets and attendance</summary><div className="mt-4"><TicketHistory {...props}/></div></details>
       {!!data?.events.some(e=>e.date>=new Date().toISOString().slice(0,10)) && <section><h2 className="font-semibold">Upcoming events</h2>{data.events.filter(e=>e.date>=new Date().toISOString().slice(0,10)).map(e=><button key={e.eventId} className="block py-2 text-sm text-blue-600" onClick={()=>{const t=props.tickets.find(t=>t.id===e.ticketId);if(t)props.onSelectTicket(t)}}>{e.name} · {e.date}</button>)}</section>}
     </div> : <div role="tabpanel" className="space-y-4">
-      {eventEnabled && <SharedSpaces events={data?.events || []}/>}
       {!data?.moments.length && <p className="rounded-2xl border border-black/10 dark:border-white/10 p-6 text-sm opacity-70">Your shared event moments will appear here.</p>}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{data?.moments.map(m=><button key={m.id} onClick={()=>setOpened(m.id)} className="overflow-hidden rounded-2xl border border-black/10 dark:border-white/10 text-left">
         <div className="aspect-square overflow-hidden bg-black/5 dark:bg-white/5 [&_img]:h-full [&_img]:object-cover [&_video]:h-full [&_video]:object-cover"><PrivateMedia id={m.storageId}/></div>

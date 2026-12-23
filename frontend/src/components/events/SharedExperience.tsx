@@ -42,7 +42,7 @@ export function InvitationPage({code}:{code:string}){
     </section>
   </div></main>;
 }
-export function SharedSpaces({events}:{events:{eventId:string;name:string;date:string;venue:string}[]}){
+export function SharedSpaces({events,playMode=false}:{events:{eventId:string;name:string;date:string;venue:string}[];playMode?:boolean}){
   const {isAuthenticated}=useConvexAuth();
   const groups=useQuery(ref('sharedExperience:mine'),isAuthenticated?{}:'skip') as any[]|undefined;
   const invites=useQuery(ref('sharedExperience:invitations'),isAuthenticated?{}:'skip') as any[]|undefined;
@@ -51,11 +51,11 @@ export function SharedSpaces({events}:{events:{eventId:string;name:string;date:s
   const [error,setError]=useState(''),[busy,setBusy]=useState('');
   async function open(eventId:string){setBusy(eventId);try{const id=await create({eventId});window.location.assign('/experience/'+id)}catch(e){setError(e instanceof Error?e.message:'Could not open experience.')}finally{setBusy('')}}
   const available=[...events,...(demo?[{eventId:demo.id,name:demo.name,date:demo.date,venue:demo.venue}]:[])].filter((e,i,a)=>a.findIndex(x=>x.eventId===e.eventId)===i);
-  return <section className="space-y-3"><h2 className="text-xl font-bold">Shared event spaces</h2>
+  return <section className="space-y-3"><h2 className="text-xl font-bold">{playMode?'Your events':'Shared event spaces'}</h2>
     {invites?.map(i=><a key={i.token} href={'/i/'+i.token} className={card+' block text-blue-600'}>Invitation · {i.title}</a>)}
     {groups===undefined&&isAuthenticated&&<p>Loading shared spaces…</p>}
-    {groups?.map(g=><a key={g.id} href={'/experience/'+g.id} className={card+' block'}><strong>{g.name}</strong><p className="text-sm opacity-70">{g.date} · {g.venue}</p><span className="text-sm text-blue-600">Open shared experience →</span></a>)}
-    {available.map(e=><button key={e.eventId} disabled={!!busy} onClick={()=>void open(e.eventId)} className={card+' w-full text-left'}><strong>{e.name}</strong><p className="text-sm opacity-70">{e.date} · {e.venue}</p><span className="text-sm text-blue-600">{busy===e.eventId?'Opening…':'Create or open your group'}</span></button>)}
+    {groups?.map(g=><a key={g.id} href={'/experience/'+g.id} className={card+' block'}><strong>{g.name}</strong><p className="text-sm opacity-70">{g.date} · {g.venue}</p><span className="text-sm text-blue-600">{playMode?'Open activities':'Open shared experience'} →</span></a>)}
+    {available.filter(e=>!playMode||!groups?.some(g=>g.eventId===e.eventId)).map(e=><button key={e.eventId} disabled={!!busy} onClick={()=>void open(e.eventId)} className={card+' w-full text-left'}><strong>{e.name}</strong><p className="text-sm opacity-70">{e.date} · {e.venue}</p><span className="text-sm text-blue-600">{busy===e.eventId?'Opening…':playMode?'Play activities →':'Create or open your group'}</span></button>)}
     {!available.length&&!groups?.length&&<p className="text-sm opacity-70">Linked event tickets and shared invitations appear here.</p>}
     {error&&<p role="alert">{error}</p>}
   </section>;
@@ -137,6 +137,7 @@ function SharedExperienceContent({id}:{id:string}){
   const {isAuthenticated,isLoading}=useConvexAuth();
   const data=useQuery(ref('sharedExperience:view'),isAuthenticated?{id}:'skip') as any;
   const reveal=useMutation(ref('sharedExperience:reveal')),progress=useMutation(ref('sharedExperience:progress'));
+  const confirm=useMutation(ref('eventExperience:confirm'));
   const caption=useMutation(ref('sharedMediaEdits:caption'));
   const [inviteOpen,setInviteOpen]=useState(false),[selected,setSelected]=useState<string|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[response,setResponse]=useState(''),[file,setFile]=useState<File|null>(null);
@@ -173,6 +174,12 @@ function SharedExperienceContent({id}:{id:string}){
           </div>
         </header>
         <p className="text-sm opacity-75">{data.event.description||data.event.guide||'Explore challenges and memories with your group.'}</p>
+        {!data.event.demo&&!data.confirmed&&<section className={card+' space-y-2'}>
+          <h2 className="font-bold">Event attendance</h2>
+          {data.admitted?<><p className="text-sm opacity-70">Confirm attendance to unlock event-day activities.</p>
+            <button disabled={busy} className={btn} onClick={()=>void run(()=>confirm({eventId:data.event.id,publish:false,visible:false}))}>Confirm attendance</button></>:
+            <p className="text-sm opacity-70">An organizer must scan your linked ticket to unlock event-day activities.</p>}
+        </section>}
         <section className={card+' space-y-3'}><div className="flex items-center justify-between"><h2 className="font-bold"><Users className="inline h-5 w-5 mr-2"/>Your group</h2><button className={outline} onClick={()=>setInviteOpen(true)}>Invite</button></div>
           <div className="flex flex-wrap gap-3">{data.members.map((m:any)=><div key={m.owner} className="flex items-center gap-2">
             {m.avatar?<img src={m.avatar} alt="" className="h-9 w-9 rounded-full object-cover"/>:<span className="h-9 w-9 rounded-full bg-blue-500/15 flex items-center justify-center font-semibold">{m.name.slice(0,1)}</span>}

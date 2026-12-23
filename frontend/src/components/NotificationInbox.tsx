@@ -118,6 +118,9 @@ export function NotificationInbox({onOpenTicket,onOpenActivity}:{onOpenTicket:(i
       <button type="button" aria-label="Notification settings" title="Notification settings" aria-expanded={settingsOpen} aria-controls="notification-settings-panel" onClick={()=>setSettingsOpen(v=>!v)}
         className={'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-blue-500 '+(settingsOpen?'border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400':'border-black/10 dark:border-white/15 hover:bg-black/5 dark:hover:bg-white/10')}><Settings className="h-5 w-5"/></button>
     </header>
+    <button type="button" onClick={onOpenActivity} className="flex w-full items-center justify-between rounded-2xl border border-black/10 px-4 py-3 text-left text-sm font-semibold hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/5">
+      <span>Activity Centre <span className="ml-1 font-normal opacity-65">· History and moments</span></span><span className="text-blue-600 dark:text-blue-400">Open →</span>
+    </button>
     {message && <p role="status" className="rounded-xl border border-blue-500/20 bg-blue-500/10 p-3 text-sm">{message}</p>}
     {settingsOpen && <div id="notification-settings-panel" className="grid gap-5 lg:grid-cols-2 lg:items-start">
       <EventPreferences/>

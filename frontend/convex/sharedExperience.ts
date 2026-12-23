@@ -70,7 +70,7 @@ export const view=query({args:{id:v.id("sharedExperiences")},handler:async(ctx,{
   const progress=await ctx.db.query("challengeProgress").withIndex("by_group",q=>q.eq("experienceId",id)).collect();
   const media=await ctx.db.query("experienceMedia").withIndex("by_group",q=>q.eq("experienceId",id)).collect();
   const today=localParts(Date.now(),event.zone).date;
-  return {id,stage:event.demo&&demoEnabled()?"Demo":today<event.date?"Before event":today>event.date?"After event":pass?.confirmedAt?"Attendance confirmed":"Event day",event:{id:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,zone:event.zone,guide:event.guide,description:event.description,coverUrl:event.coverUrl,demo:event.demo},owner:g.owner===u.tokenIdentifier,
+  return {id,admitted:!!pass?.admitted,confirmed:!!pass?.confirmedAt,stage:event.demo&&demoEnabled()?"Demo":today<event.date?"Before event":today>event.date?"After event":pass?.confirmedAt?"Attendance confirmed":"Event day",event:{id:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,zone:event.zone,guide:event.guide,description:event.description,coverUrl:event.coverUrl,demo:event.demo},owner:g.owner===u.tokenIdentifier,
     members:members.map(m=>({owner:m.owner,name:m.name,avatar:m.avatar})),
     invites:invites.map(i=>({id:i._id,status:i.status,target:i.target?members.find(m=>m.owner===i.target)?.name||"Invited friend":"Share link"})),
     board:board.map(c=>({id:c._id,number:c.number,category:c.category,phase:c.phase,locked:!phaseAllowed(event,c.phase,pass,Date.now()),

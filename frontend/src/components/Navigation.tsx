@@ -1,4 +1,4 @@
-import { Activity, LogOut, Plus, Ticket as TicketIcon, User } from 'lucide-react';
+import { Gamepad2, LogOut, Plus, Ticket as TicketIcon, User } from 'lucide-react';
 import { NavSection, UserProfile } from '../types/ticket';
 
 interface NavigationProps {
@@ -8,7 +8,6 @@ interface NavigationProps {
   onRequestLogout: () => void;
   profile: UserProfile;
   upcomingCount: number;
-  pastCount: number;
 }
 
 export function Navigation({
@@ -18,11 +17,10 @@ export function Navigation({
   onRequestLogout,
   profile,
   upcomingCount,
-  pastCount,
 }: NavigationProps) {
   const navItems = [
     { id: NavSection.Tickets, label: 'Tickets', icon: TicketIcon, count: upcomingCount },
-    { id: NavSection.Activity, label: 'Activity', icon: Activity, count: pastCount },
+    { id: NavSection.Play, label: 'Tickets Play', icon: Gamepad2, count: undefined },
     { id: NavSection.Profile, label: 'Profile', icon: User, count: undefined },
   ];
 

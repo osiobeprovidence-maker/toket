@@ -45,6 +45,8 @@ import { SignUpPage } from './components/auth/SignUpPage';
 import { ForgotPasswordPage } from './components/auth/ForgotPasswordPage';
 import { Navigation } from './components/Navigation';
 import { TicketsHome } from './components/TicketsHome';
+import { TicketsPlay } from './components/events/TicketsPlay';
+import { WalletHeaderActions } from './components/WalletHeaderActions';
 import { NotificationInbox } from './components/NotificationInbox';
 import { HistoryView } from './components/HistoryView';
 import { ProfileView } from './components/ProfileView';
@@ -56,7 +58,7 @@ import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
 import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
 import { WhatsNew } from './components/WhatsNew';
 
-type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/wallet/inbox' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
+type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/wallet/play' | '/wallet/inbox' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
 
 export default function App() {
   const { isAuthenticated } = useConvexAuth();
@@ -120,7 +122,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
   const [activeSection, setActiveSection] = useState<NavSection>(() =>
-    window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' ? NavSection.Inbox : resolveRouteFromPathname(window.location.pathname) === 'activity' ? NavSection.Activity : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
+    window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' ? NavSection.Inbox : resolveRouteFromPathname(window.location.pathname) === 'activity' ? NavSection.Activity : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
   );
   const [signInPrefillEmail, setSignInPrefillEmail] = useState('');
 
@@ -149,7 +151,7 @@ export default function App() {
       setRoute(nextRoute);
       if (nextRoute === 'profile' || nextRoute === 'settings') setActiveSection(NavSection.Profile);
       else if (nextRoute === 'activity') setActiveSection(NavSection.Activity);
-      else if (nextRoute === 'wallet') setActiveSection(window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' ? NavSection.Inbox : NavSection.Tickets);
+      else if (nextRoute === 'wallet') setActiveSection(window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' ? NavSection.Inbox : NavSection.Tickets);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -228,7 +230,6 @@ export default function App() {
   }, [selectedBase, filePreview]);
 
   const upcomingCount = useMemo(() => tickets.filter((t) => isUpcomingEvent(t.eventDate)).length, [tickets]);
-  const pastCount = useMemo(() => tickets.filter((t) => isPastEvent(t.eventDate)).length, [tickets]);
   const attendedCount = useMemo(() => tickets.filter((t) => t.attended).length, [tickets]);
 
   const persistTickets = (nextTickets: Ticket[], successToast?: string) => {
@@ -367,6 +368,7 @@ export default function App() {
   const handleWalletNav = (section: NavSection) => {
     setActiveSection(section);
     if (section === NavSection.Profile) navigateTo('/profile');
+    else if (section === NavSection.Play) navigateTo('/wallet/play');
     else if (section === NavSection.Activity) navigateTo('/activity');
     else if (section === NavSection.Inbox) navigateTo('/wallet/inbox');
     else navigateTo('/wallet');
@@ -470,11 +472,12 @@ export default function App() {
         onRequestLogout={() => setIsLogoutDialogOpen(true)}
         profile={profile}
         upcomingCount={upcomingCount}
-        pastCount={pastCount}
       />
 
       <main className="flex-1 min-w-0 px-4 pt-5 pb-24 sm:px-8 sm:pt-8 md:px-10 md:py-10">
         <div className="mx-auto max-w-5xl">
+          {(effectiveSection===NavSection.Play || effectiveSection===NavSection.Profile || effectiveSection===NavSection.Activity) &&
+            <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onProfile={()=>handleWalletNav(NavSection.Profile)}/>}
           {syncError && <div role="alert" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-900">
             {syncError} <button className="ml-2 font-semibold underline" onClick={() => setMigrationAttempt(n => n + 1)}>Retry sync</button>
           </div>}
@@ -491,6 +494,7 @@ export default function App() {
           )}
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} onOpenActivity={()=>{setActiveSection(NavSection.Activity);navigateTo('/activity');}} />}
+          {effectiveSection === NavSection.Play && <TicketsPlay/>}
           {effectiveSection === NavSection.Activity && (
             <HistoryView tickets={tickets} onSelectTicket={handleOpenTicketDetails} onToggleAttended={handleToggleAttended} />
           )}
@@ -569,7 +573,7 @@ function resolveRouteFromPathname(pathname: string): AppRoute {
   if (clean === '/signin') return 'signin';
   if (clean === '/signup') return 'signup';
   if (clean === '/forgot-password') return 'forgot-password';
-  if (clean === '/wallet' || clean === '/wallet/inbox' || clean === '/app') return 'wallet';
+  if (clean === '/wallet' || clean === '/wallet/play' || clean === '/wallet/inbox' || clean === '/app') return 'wallet';
   if (clean === '/activity' || clean === '/history') return 'activity';
   if (clean === '/profile') return 'profile';
   if (clean === '/settings') return 'settings';

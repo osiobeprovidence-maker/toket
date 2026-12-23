@@ -1,5 +1,6 @@
 export enum NavSection {
   Tickets = 'tickets',
+  Play = 'play',
   Inbox = 'inbox',
   Activity = 'history',
   Profile = 'profile',
