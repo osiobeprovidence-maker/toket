@@ -54,6 +54,7 @@ import { ShowTicketModal } from './components/ShowTicketModal';
 import { OriginalFileModal } from './components/OriginalFileModal';
 import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
 import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
+import { WhatsNew } from './components/WhatsNew';
 
 type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
 
@@ -456,6 +457,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
+      <WhatsNew accountId={profile.id}/>
       <Navigation
         activeSection={effectiveSection}
         onNavigate={handleWalletNav}

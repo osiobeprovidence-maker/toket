@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { CalendarCog, ClipboardList } from 'lucide-react';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { eventRef } from './EventExperience';
 
@@ -27,8 +28,11 @@ export function EventStudio() {
   if(!isAuthenticated) return <main className="p-6"><p>Sign in to manage events.</p><a href="/signin" className={btn}>Sign in</a></main>;
   return <main className="mx-auto max-w-2xl p-5 sm:p-8 space-y-5 text-[#101319] dark:text-white">
     <a href="/profile" className="text-blue-600">← Profile</a>
-    <h1 className="text-3xl font-bold">Event studio</h1>
-    <p className="text-sm opacity-70">Organizer tools. Event guides are public when shared.</p>
+    <header className="rounded-3xl border border-black/10 dark:border-white/15 p-5 sm:p-7 space-y-3">
+      <div className="inline-flex rounded-xl bg-blue-500/10 p-3 text-blue-600"><CalendarCog className="h-6 w-6"/></div>
+      <h1 className="text-3xl font-bold">Organizer event studio</h1>
+      <p className="text-sm opacity-70">Manage assigned events, ticket admission, guides and announcements from one place.</p>
+    </header>
     {message && <p role="status" className="rounded-xl bg-blue-500/10 p-3">{message}</p>}
     {access?.isSuperAdmin && <details className="rounded-2xl border border-black/15 dark:border-white/15 p-4">
       <summary className="font-semibold cursor-pointer">Create event</summary>
@@ -46,7 +50,7 @@ export function EventStudio() {
         <option value="">Select an event</option>{events?.map(e=><option key={e._id} value={e._id}>{e.name}</option>)}
       </select>
     </label>
-    {events?.length===0 && <p>No events assigned to this account.</p>}
+    {events?.length===0 && <div className="flex gap-3 rounded-2xl border border-black/10 dark:border-white/15 p-4"><ClipboardList className="h-5 w-5 shrink-0 text-blue-600"/><div><p className="font-semibold">No events assigned yet</p><p className="mt-1 text-sm opacity-70">Your events will appear here when you are assigned as an organizer.</p></div></div>}
     {selected && <>
       {access?.isSuperAdmin && <form className="space-y-3 rounded-2xl border border-black/15 dark:border-white/15 p-4" onSubmit={e=>{e.preventDefault();void run(async()=>{
         const code=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Settings, History, CalendarDays, Monitor, AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X, Camera } from 'lucide-react';
+import { Settings, History, CalendarDays, Monitor, AlertCircle, CheckCircle2, Clock, Edit3, Eye, EyeOff, KeyRound, LifeBuoy, LogOut, Moon, RotateCcw, Sun, Trash2, X, Camera, CalendarCog } from 'lucide-react';
 import { DisplayPreferences, ThemeMode, TimeFormatPreference, UserProfile } from '../types/ticket';
 import { getEstimatedStorageUsageKB } from '../services/walletStorage';
 import { AuthResult, changeAccountPassword, clearAccountAvatar, evaluatePasswordStrength, fetchMySupportRequests, hasPasswordConfigured, isValidEmail, MIN_PASSWORD_LENGTH, submitUserSupportRequest, updateAccountAvatar, UserSupportRequestItem } from '../services/authService';
@@ -493,10 +493,11 @@ export function ProfileView(props:ProfileViewProps) {
       <button onClick={onOpenActivity} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><History className="text-blue-600"/><span><strong>Activity Centre</strong><small className="block opacity-70">History and moments</small></span></button>
       <button onClick={onOpenActivity} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><CalendarDays className="text-blue-600"/><span><strong>Attendance</strong><small className="block opacity-70">Your past events</small></span></button>
       <button onClick={onOpenSettings} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left"><span className="font-semibold">Safety & security</span></button>
+      <a href="/event-studio" className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left hover:bg-black/5 dark:hover:bg-white/5"><CalendarCog className="shrink-0 text-blue-600"/><span><strong>Organizer event studio</strong><small className="block opacity-70">Manage your events and guides</small></span></a>
+      <button onClick={()=>window.dispatchEvent(new Event('tocket:whats-new'))} className="flex items-center gap-3 rounded-2xl border border-black/10 dark:border-white/10 p-4 text-left hover:bg-black/5 dark:hover:bg-white/5"><AlertCircle className="shrink-0 text-blue-600"/><span><strong>What’s new</strong><small className="block opacity-70">Read the latest updates</small></span></button>
     </div>
     {eventEnabled && <ProfileInvitation/>}
     <AdminAccessButton onOpen={props.onOpenAdmin}/>
-    {eventEnabled && <a href="/event-studio" className="inline-block text-sm text-blue-600">Organizer event studio</a>}
     {avatarOpen && <ChangeProfilePictureModal profile={profile} onSuccess={url=>{onAvatarChange(url);setAvatarOpen(false)}} onClose={()=>setAvatarOpen(false)}/>}
   </div>;
 }
