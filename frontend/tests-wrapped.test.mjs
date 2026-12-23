@@ -80,9 +80,20 @@ test('lifecycle, retries, privacy and notification deduplication',async()=>{
     await assert.rejects(()=>call(wrapped.setHighlight,'b',{ticketId:'b',key:privateId}));
     await call(wrapped.setHighlight,'a',{ticketId:'a',key:privateId});
     assert.equal((await call(wrapped.forTicket,'a',{ticketId:'a'})).selectedHighlight,true);
+    await db.patch(privateId,{owner:'removed'});
+    const missing=await call(wrapped.forTicket,'a',{ticketId:'a'});
+    assert.equal(missing.memories.length,0);assert.equal(missing.selectedHighlight,false);
+    await assert.rejects(()=>call(wrapped.setHighlight,'a',{ticketId:'a',key:privateId}));
     await db.patch(event,{status:'cancelled',wrappedRevision:1});
     assert.equal((await call(wrapped.forTicket,'a',{ticketId:'a'})).state,'cancelled');
     await db.patch(event,{status:'scheduled',endAt:now+10000,wrappedRevision:2});
     assert.equal((await call(wrapped.forTicket,'a',{ticketId:'a'})).state,'upcoming');
+    now+=11000;
+    await call(wrapped.sweep,null,{cursor:null});
+    const runs=await db.query('wrappedRuns').take(10);
+    const revised=runs.find(r=>r.revision===2);assert.ok(revised);
+    for(let i=0;i<10 && (await db.get(revised._id)).state!=='ready';i++)await call(wrapped.batch,null,{runId:revised._id});
+    assert.equal((await call(wrapped.forTicket,'a',{ticketId:'a'})).revision,2);
+    assert.equal((await db.query('eventNotifications').take(10)).length,2);
   }finally{Date.now=real;}
 });
