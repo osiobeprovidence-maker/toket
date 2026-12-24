@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { Bell, Plus, Search, Ticket as TicketIcon, X } from 'lucide-react';
+import { Bell, Plus, Search, Ticket as TicketIcon, X, UsersRound } from 'lucide-react';
 import { Ticket, UserProfile } from '../types/ticket';
 import { isUpcomingEvent } from '../utils/dateUtils';
 import { TicketCard } from './TicketCard';
@@ -27,6 +27,7 @@ export function TicketsHome({
 }: TicketsHomeProps) {
   const notices = useQuery(makeFunctionReference<'query'>('notifications:list')) as { read: boolean }[] | undefined;
   const activities = useQuery(makeFunctionReference<'query'>('activityCentre:inbox')) as { read: boolean }[] | undefined;
+  const circleInvites = useQuery(makeFunctionReference<'query'>('circles:invitationCount')) as number | undefined;
   const unread = (notices?.filter(n => !n.read).length ?? 0) + (activities?.filter(n => !n.read).length ?? 0);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -81,6 +82,7 @@ export function TicketsHome({
             <Bell className="h-5 w-5" aria-hidden="true" />
             {unread > 0 && <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-[#2563EB]" aria-hidden="true" />}
           </button>
+          <button type="button" onClick={() => { window.history.pushState({}, '', '/circles'); window.dispatchEvent(new PopStateEvent('popstate')); }} aria-label={circleInvites?`Circles, ${circleInvites} pending invitations`:'Open Circles'} title="Tocket Circles" className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full text-[#646870] dark:text-[#9499A6] hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] cursor-pointer"><UsersRound className="h-5 w-5"/>{!!circleInvites&&<span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563EB] px-1 text-[10px] font-bold text-white">{circleInvites}</span>}</button>
           <button type="button" onClick={onOpenProfile} aria-label={`Open profile for ${profile.name}`} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] cursor-pointer">
             <img src={profile.avatarUrl} alt={profile.name} referrerPolicy="no-referrer" className="h-9 w-9 rounded-full object-cover border border-black/10 dark:border-white/15" />
           </button>

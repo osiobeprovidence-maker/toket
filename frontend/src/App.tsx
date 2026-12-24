@@ -48,6 +48,7 @@ import { TicketsHome } from './components/TicketsHome';
 import { TicketsPlay } from './components/events/TicketsPlay';
 import { WalletHeaderActions } from './components/WalletHeaderActions';
 import { NotificationInbox } from './components/NotificationInbox';
+import { CirclesPage } from './components/CirclesPage';
 import { ProfileView } from './components/ProfileView';
 import { ImportTicketModal } from './components/ImportTicketModal';
 import { TicketDetailsModal } from './components/TicketDetailsModal';
@@ -57,7 +58,7 @@ import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
 import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
 import { WhatsNew } from './components/WhatsNew';
 
-type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/wallet/play' | '/wallet/inbox' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
+type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/wallet/play' | '/wallet/inbox' | '/circles' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
 
 export default function App() {
   const { isAuthenticated } = useConvexAuth();
@@ -121,7 +122,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
   const [activeSection, setActiveSection] = useState<NavSection>(() =>
-    window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : (window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' || window.location.pathname.replace(/\/+$/, '') === '/activity' || window.location.pathname.replace(/\/+$/, '') === '/history') ? NavSection.Inbox : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
+    window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : window.location.pathname.replace(/\/+$/, '') === '/circles' ? NavSection.Circles : (window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' || window.location.pathname.replace(/\/+$/, '') === '/activity' || window.location.pathname.replace(/\/+$/, '') === '/history') ? NavSection.Inbox : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
   );
   const [signInPrefillEmail, setSignInPrefillEmail] = useState('');
 
@@ -149,7 +150,7 @@ export default function App() {
       const nextRoute = resolveRouteFromPathname(window.location.pathname);
       setRoute(nextRoute);
       if (nextRoute === 'profile' || nextRoute === 'settings') setActiveSection(NavSection.Profile);
-      else if (nextRoute === 'wallet') setActiveSection(window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : (window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' || window.location.pathname.replace(/\/+$/, '') === '/activity' || window.location.pathname.replace(/\/+$/, '') === '/history') ? NavSection.Inbox : NavSection.Tickets);
+      else if (nextRoute === 'wallet') setActiveSection(window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : window.location.pathname.replace(/\/+$/, '') === '/circles' ? NavSection.Circles : (window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' || window.location.pathname.replace(/\/+$/, '') === '/activity' || window.location.pathname.replace(/\/+$/, '') === '/history') ? NavSection.Inbox : NavSection.Tickets);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -357,6 +358,7 @@ export default function App() {
     setActiveSection(section);
     if (section === NavSection.Profile) navigateTo('/profile');
     else if (section === NavSection.Play) navigateTo('/wallet/play');
+    else if (section === NavSection.Circles) navigateTo('/circles');
     else if (section === NavSection.Activity) { setActiveSection(NavSection.Inbox); navigateTo('/wallet/inbox'); }
     else if (section === NavSection.Inbox) navigateTo('/wallet/inbox');
     else navigateTo('/wallet');
@@ -464,8 +466,8 @@ export default function App() {
 
       <main className="flex-1 min-w-0 px-4 pt-5 pb-24 sm:px-8 sm:pt-8 md:px-10 md:py-10">
         <div className="mx-auto max-w-5xl">
-          {(effectiveSection===NavSection.Play || effectiveSection===NavSection.Profile) &&
-            <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onProfile={()=>handleWalletNav(NavSection.Profile)}/>}
+          {(effectiveSection===NavSection.Play || effectiveSection===NavSection.Profile || effectiveSection===NavSection.Circles) &&
+            <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onCircles={()=>handleWalletNav(NavSection.Circles)} onProfile={()=>handleWalletNav(NavSection.Profile)}/>}
           {syncError && <div role="alert" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-900">
             {syncError} <button className="ml-2 font-semibold underline" onClick={() => setMigrationAttempt(n => n + 1)}>Retry sync</button>
           </div>}
@@ -482,6 +484,7 @@ export default function App() {
           )}
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} />}
+          {effectiveSection === NavSection.Circles && <CirclesPage/>}
           {effectiveSection === NavSection.Play && <TicketsPlay/>}
           {effectiveSection === NavSection.Profile && (
             <ProfileView
@@ -557,7 +560,7 @@ function resolveRouteFromPathname(pathname: string): AppRoute {
   if (clean === '/signin') return 'signin';
   if (clean === '/signup') return 'signup';
   if (clean === '/forgot-password') return 'forgot-password';
-  if (clean === '/wallet' || clean === '/wallet/play' || clean === '/wallet/inbox' || clean === '/activity' || clean === '/history' || clean === '/app') return 'wallet';
+  if (clean === '/wallet' || clean === '/wallet/play' || clean === '/wallet/inbox' || clean === '/circles' || clean === '/activity' || clean === '/history' || clean === '/app') return 'wallet';
   if (clean === '/profile') return 'profile';
   if (clean === '/settings') return 'settings';
   if (clean === '/admin' || clean.startsWith('/admin/')) return 'admin';

@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true
+  },
+  "include": ["./circles.ts", "./activityCentre.ts", "./eventFanout.ts", "./eventNotice.ts", "./notifications.ts", "./schema.ts"]
+}
