@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
   private var deviceChannel: MethodChannel? = null
   private var permissionPending: MethodChannel.Result? = null
   private var pending: MethodChannel.Result? = null
+  private var pickingMedia = false
   private var googlePending: MethodChannel.Result? = null
   private var googleVerifier: String? = null
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -74,12 +75,30 @@ class MainActivity : FlutterActivity() {
               startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://tocket.vercel.app/mobile-auth?challenge=" + challenge)))
             }
           }
-          "pickFile" -> {
+          "shareText" -> {
+            val send = Intent(Intent.ACTION_SEND).apply {
+              type = "text/plain"; putExtra(Intent.EXTRA_TEXT, call.arguments as String)
+            }
+            startActivity(Intent.createChooser(send, "Share Tocket recap")); result.success(true)
+          }
+          "playVideo" -> {
+            val file = java.io.File.createTempFile("tocket-video-", ".media", cacheDir)
+            file.writeBytes(call.arguments as ByteArray)
+            val video = android.widget.VideoView(this)
+            video.setVideoPath(file.absolutePath)
+            val dialog = android.app.AlertDialog.Builder(this).setView(video).setPositiveButton("Close", null).create()
+            dialog.setOnDismissListener { video.stopPlayback(); file.delete() }
+            dialog.show()
+            video.setOnPreparedListener { video.start() }
+            result.success(true)
+          }
+          "pickFile", "pickMedia" -> {
             if (pending != null) { result.error("busy", "File picker is open", null) } else {
+              pickingMedia = call.method == "pickMedia"
               pending = result
               val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg","image/png","image/webp","application/pdf"))
+                putExtra(Intent.EXTRA_MIME_TYPES, if (pickingMedia) arrayOf("image/jpeg","image/png","image/webp","video/mp4","video/webm") else arrayOf("image/jpeg","image/png","image/webp","application/pdf"))
               }
               startActivityForResult(intent, 701)
             }
@@ -133,7 +152,8 @@ class MainActivity : FlutterActivity() {
         if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i) }
       }
       val mime = resolver.getType(uri) ?: throw Exception("Unknown file type")
-      if (mime !in listOf("image/jpeg","image/png","image/webp","application/pdf")) throw Exception("Unsupported file type")
+      val allowed = if (pickingMedia) listOf("image/jpeg","image/png","image/webp","video/mp4","video/webm") else listOf("image/jpeg","image/png","image/webp","application/pdf")
+      if (mime !in allowed) throw Exception("Unsupported file type")
       val bytes = resolver.openInputStream(uri)?.use { input ->
         val output = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
         while (true) { val count = input.read(buf); if (count < 0) break

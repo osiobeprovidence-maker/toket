@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'add_ticket.dart';
 import 'backend.dart';
 import 'ui.dart';
+import 'play.dart';
 
 class WalletHome extends StatefulWidget {
   final Backend backend;
@@ -315,6 +316,7 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
                 onPressed: () => remove(t),
                 child: const Text('Remove ticket'),
               ),
+              WrappedTicket(backend: api, ticketId: t['id'].toString()),
             ],
           ),
         ),
@@ -1036,6 +1038,11 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
           child: const Text('Android notification settings'),
         ),
         const Divider(height: 24),
+        OutlinedButton.icon(
+          onPressed: () => setState(() => tab = 5),
+          icon: const Icon(Icons.history),
+          label: const Text('Activity Centre'),
+        ),
         heading('Inbox'),
         if (notices.isEmpty)
           empty(
@@ -1104,7 +1111,13 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       leading: tab >= 3
           ? IconButton(
               icon: const Icon(Icons.arrow_back),
-              onPressed: () => setState(() => tab = tab == 4 ? 2 : 0),
+              onPressed: () => setState(
+                () => tab = tab == 4
+                    ? 2
+                    : tab == 5
+                    ? 3
+                    : 0,
+              ),
             )
           : null,
       automaticallyImplyLeading: false,
@@ -1154,11 +1167,13 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
         : tab == 0
         ? wallet()
         : tab == 1
-        ? history()
+        ? TicketsPlayPage(backend: api)
         : tab == 2
         ? profile()
         : tab == 3
         ? inbox()
+        : tab == 5
+        ? history()
         : adminView(),
     bottomNavigationBar: tab >= 3
         ? null
@@ -1168,11 +1183,11 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
             destinations: const [
               NavigationDestination(
                 icon: Icon(Icons.confirmation_number_outlined),
-                label: 'Wallet',
+                label: 'Tickets',
               ),
               NavigationDestination(
-                icon: Icon(Icons.history),
-                label: 'History',
+                icon: Icon(Icons.sports_esports_outlined),
+                label: 'Play',
               ),
               NavigationDestination(
                 icon: Icon(Icons.person_outline),

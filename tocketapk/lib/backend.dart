@@ -275,6 +275,58 @@ class Backend {
     return f;
   }
 
+  Future<String> uploadPlayMedia(
+    String group,
+    String visibility, {
+    String? challenge,
+    String caption = '',
+  }) async {
+    final file = await channel.invokeMapMethod<String, dynamic>('pickMedia');
+    if (file == null) return '';
+    final bytes = file['bytes'] as Uint8List;
+    final mime = file['mimeType'] as String;
+    final uri = Uri.parse('$convexSite/shared-media').replace(
+      queryParameters: {
+        'id': group,
+        'visibility': visibility,
+        if (challenge != null) 'challengeId': challenge,
+      },
+    );
+    final result = await request(
+      uri.toString(),
+      bytes: bytes,
+      bearer: await idToken(),
+      contentType: mime,
+    );
+    final id = result['mediaId'] as String;
+    if (caption.trim().isNotEmpty)
+      await call('sharedMediaEdits:caption', {
+        'id': id,
+        'caption': caption,
+      }, mutation: true);
+    return id;
+  }
+
+  Future<Uint8List> playMedia(String id, {bool event = false}) async {
+    final uri = event
+        ? Uri.parse('$convexSite/event-media')
+              .replace(queryParameters: {'id': id})
+        : Uri.parse('$convexSite/shared-media')
+              .replace(queryParameters: {'storageId': id});
+    final req = await http.getUrl(uri);
+    req.headers.set(
+      HttpHeaders.authorizationHeader,
+      'Bearer ${await idToken()}',
+    );
+    final res = await req.close();
+    if (res.statusCode != 200) throw Exception('Memory unavailable.');
+    final bytes = BytesBuilder();
+    await for (final part in res) {
+      bytes.add(part);
+    }
+    return bytes.takeBytes();
+  }
+
   Future<void> saveTicket(
     Map<String, dynamic> details,
     Map<String, dynamic>? file,
