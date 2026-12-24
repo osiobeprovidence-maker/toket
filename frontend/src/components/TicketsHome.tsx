@@ -26,7 +26,8 @@ export function TicketsHome({
   onOpenInbox,
 }: TicketsHomeProps) {
   const notices = useQuery(makeFunctionReference<'query'>('notifications:list')) as { read: boolean }[] | undefined;
-  const unread = notices?.filter(n => !n.read).length ?? 0;
+  const activities = useQuery(makeFunctionReference<'query'>('activityCentre:inbox')) as { read: boolean }[] | undefined;
+  const unread = (notices?.filter(n => !n.read).length ?? 0) + (activities?.filter(n => !n.read).length ?? 0);
   const [searchQuery, setSearchQuery] = useState('');
 
   const normalizedQuery = searchQuery.trim().toLowerCase();

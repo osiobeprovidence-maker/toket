@@ -29,9 +29,10 @@ export default defineSchema({
   eventMessages: defineTable({from:v.string(),to:v.string(),eventId:v.id("experienceEvents"),text:v.string()}).index("by_pair",["from","to"]),
 
   mobileAuthCodes: defineTable({ code: v.string(), challenge: v.string(), googleToken: v.string(), expires: v.number() }).index("by_code", ["code"]).index("by_expires", ["expires"]),
-  notificationPrefs: defineTable({ owner: v.string(), zone: v.string(), dayBefore:v.optional(v.boolean()), eventDay:v.optional(v.boolean()) }).index("by_owner", ["owner"]),
+  notificationPrefs: defineTable({ owner: v.string(), zone: v.string(), dayBefore:v.optional(v.boolean()), eventDay:v.optional(v.boolean()), ticketNotifications:v.optional(v.boolean()), likesComments:v.optional(v.boolean()), socialInteractions:v.optional(v.boolean()), announcements:v.optional(v.boolean()), pushNotifications:v.optional(v.boolean()), emailNotifications:v.optional(v.boolean()) }).index("by_owner", ["owner"]),
+  inboxActivityReads: defineTable({owner:v.string(),activityId:v.string(),readAt:v.number()}).index("by_owner_activity",["owner","activityId"]).index("by_owner",["owner"]),
   pushSubscriptions: defineTable({ owner: v.string(), endpoint: v.string(), p256dh: v.string(), auth: v.string() }).index("by_owner", ["owner"]).index("by_endpoint", ["endpoint"]),
-  eventNotifications: defineTable({ owner: v.string(), ticketId: v.string(), eventDate: v.string(), title: v.string(), body: v.string(), read: v.boolean(), kind:v.optional(v.string()), deleted:v.optional(v.boolean()), eventId:v.optional(v.id("experienceEvents")) }).index("by_owner", ["owner"]).index("by_event", ["owner", "ticketId", "eventDate"]).index("by_kind",["owner","ticketId","eventDate","kind"]),
+  eventNotifications: defineTable({ owner: v.string(), ticketId: v.string(), eventDate: v.string(), title: v.string(), body: v.string(), read: v.boolean(), kind:v.optional(v.string()), channel:v.optional(v.string()), deleted:v.optional(v.boolean()), eventId:v.optional(v.id("experienceEvents")) }).index("by_owner", ["owner"]).index("by_event", ["owner", "ticketId", "eventDate"]).index("by_kind",["owner","ticketId","eventDate","kind"]),
   walletTickets: defineTable({
     owner: v.string(),
     ticketId: v.string(),

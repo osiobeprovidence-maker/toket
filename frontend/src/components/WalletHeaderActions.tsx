@@ -5,7 +5,8 @@ import type { UserProfile } from '../types/ticket';
 
 export function WalletHeaderActions({profile,onInbox,onProfile}:{profile:UserProfile;onInbox:()=>void;onProfile:()=>void}) {
   const notices=useQuery(makeFunctionReference<'query'>('notifications:list')) as {read:boolean}[]|undefined;
-  const unread=notices?.filter(n=>!n.read).length||0;
+  const activities=useQuery(makeFunctionReference<'query'>('activityCentre:inbox')) as {read:boolean}[]|undefined;
+  const unread=(notices?.filter(n=>!n.read).length||0)+(activities?.filter(n=>!n.read).length||0);
   return <div className="mb-4 flex items-center justify-end gap-2">
     <button type="button" onClick={onInbox} aria-label={unread?'Notifications, '+unread+' unread':'Notifications'} title="Notifications"
       className="relative flex h-11 w-11 items-center justify-center rounded-full text-[#646870] hover:bg-black/5 dark:text-[#9499A6] dark:hover:bg-white/10">

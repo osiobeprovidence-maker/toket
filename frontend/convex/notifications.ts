@@ -4,7 +4,7 @@ import { eventInstant, localParts, localReminderDue } from "./eventClock";
 
 const ref = (name: string) => makeFunctionReference(name) as any;
 export const configure = mutationGeneric({
-  args: { zone: v.string(), subscription: v.optional(v.object({ endpoint: v.string(), p256dh: v.string(), auth: v.string() })), remove: v.optional(v.string()) },
+  args: { zone: v.string(), subscription: v.optional(v.object({ endpoint: v.string(), p256dh: v.string(), auth: v.string() })), remove: v.optional(v.string()), preferences:v.optional(v.object({ticketNotifications:v.boolean(),likesComments:v.boolean(),socialInteractions:v.boolean(),announcements:v.boolean(),pushNotifications:v.boolean()})) },
   handler: async (ctx, args) => {
     const user = await ctx.auth.getUserIdentity();
     if (!user) throw new Error("Sign in first.");
@@ -12,7 +12,7 @@ export const configure = mutationGeneric({
     const zone = args.zone.length < 100 ? args.zone : "UTC";
     try { new Intl.DateTimeFormat("en",{timeZone:zone}).format(); } catch { throw new Error("Invalid time zone."); }
     const pref = await ctx.db.query("notificationPrefs").withIndex("by_owner", q => q.eq("owner", owner)).first();
-    if (pref) await ctx.db.patch(pref._id, { zone }); else await ctx.db.insert("notificationPrefs", { owner, zone });
+    if (pref) await ctx.db.patch(pref._id, { zone, ...(args.preferences||{}) }); else await ctx.db.insert("notificationPrefs", { owner, zone, ...(args.preferences||{}) });
     if (args.subscription) {
       const s = args.subscription;
       const url = new URL(s.endpoint);
@@ -47,15 +47,18 @@ export const list = queryGeneric({
       const event=row.eventId ? await ctx.db.get(row.eventId) : pass ? await ctx.db.get(pass.eventId) : null;
       const details=ticket && !ticket.deleted ? ticket.details : null;
       const kind=row.kind || "dayBefore";
+      if((kind==="dayBefore"||kind==="eventDay") && pref?.ticketNotifications===false)continue;
+      if(row.channel==="announcement" && pref?.announcements===false)continue;
+      if(row.channel==="social" && pref?.socialInteractions===false)continue;
       let title=row.title;
       let eventAt:number|null=null;
       if(kind==="dayBefore" || kind==="eventDay") {
         const instant=event ? eventInstant(event.date,event.time,event.zone) : details ? eventInstant(details.eventDate,details.eventTime || "23:59",zone) : null;
-        if(instant===null || now>instant) continue;
-        eventAt=instant;
-        let date:string; try { date=localParts(instant,zone).date; } catch { date=localParts(instant,"UTC").date; }
-        if(date!==today && date!==tomorrow) continue;
-        title=date===today ? "Your event is today" : "Your event is tomorrow";
+        if(instant!==null) {
+          eventAt=instant;
+          let date:string; try { date=localParts(instant,zone).date; } catch { date=localParts(instant,"UTC").date; }
+          title=instant<now ? "Event has passed" : date===today ? "Your event is today" : date===tomorrow ? "Your event is tomorrow" : "Event reminder";
+        }
       }
       const inviteToken=row.ticketId.startsWith("experience:invite:") ? row.ticketId.slice("experience:invite:".length) : undefined;
       result.push({...row,title,type:kind,eventAt,eventName:event?.name || details?.eventName || row.body.split(" · ")[0],
@@ -65,6 +68,17 @@ export const list = queryGeneric({
     return result;
   },
 });
+export const getPreferences=queryGeneric({args:{},handler:async ctx=>{
+  const user=await ctx.auth.getUserIdentity();if(!user)return {ticketNotifications:true,dayBefore:true,eventDay:true,likesComments:true,socialInteractions:true,announcements:true,pushNotifications:true,emailNotifications:false};
+  const p=await ctx.db.query("notificationPrefs").withIndex("by_owner",q=>q.eq("owner",user.tokenIdentifier)).first();
+  return {ticketNotifications:p?.ticketNotifications!==false,dayBefore:p?.dayBefore!==false,eventDay:p?.eventDay!==false,likesComments:p?.likesComments!==false,socialInteractions:p?.socialInteractions!==false,announcements:p?.announcements!==false,pushNotifications:p?.pushNotifications!==false,emailNotifications:false};
+}});
+export const preferences=mutationGeneric({args:{zone:v.string(),ticketNotifications:v.boolean(),dayBefore:v.boolean(),eventDay:v.boolean(),likesComments:v.boolean(),socialInteractions:v.boolean(),announcements:v.boolean(),pushNotifications:v.boolean()},handler:async(ctx,a)=>{
+  const user=await ctx.auth.getUserIdentity();if(!user)throw new Error("Sign in first.");
+  try{new Intl.DateTimeFormat("en",{timeZone:a.zone}).format();}catch{throw new Error("Invalid time zone.");}
+  const old=await ctx.db.query("notificationPrefs").withIndex("by_owner",q=>q.eq("owner",user.tokenIdentifier)).first();
+  if(old)await ctx.db.patch(old._id,a);else await ctx.db.insert("notificationPrefs",{owner:user.tokenIdentifier,...a});
+}});
 export const read = mutationGeneric({
   args: { id: v.id("eventNotifications") }, handler: async (ctx, { id }) => {
     const user = await ctx.auth.getUserIdentity();
@@ -99,7 +113,7 @@ export const sweep = internalMutationGeneric({
       const pref = await ctx.db.query("notificationPrefs").withIndex("by_owner", q => q.eq("owner", ticket.owner)).first();
       const zone=pref?.zone || "UTC";
       for(const kind of ["dayBefore","eventDay"] as const) {
-        if(pref?.[kind]===false || !localReminderDue(d.eventDate,d.eventTime || "23:59",zone,zone,now,kind)) continue;
+      if(pref?.ticketNotifications===false || pref?.[kind]===false || !localReminderDue(d.eventDate,d.eventTime || "23:59",zone,zone,now,kind)) continue;
         const existing=await ctx.db.query("eventNotifications").withIndex("by_event",(q:any)=>q.eq("owner",ticket.owner).eq("ticketId",ticket.ticketId).eq("eventDate",d.eventDate)).collect();
         if(existing.some(n=>n.kind===kind || (!n.kind && kind==="dayBefore"))) continue;
         const id=await ctx.db.insert("eventNotifications",{owner:ticket.owner,ticketId:ticket.ticketId,eventDate:d.eventDate,kind,
@@ -116,7 +130,12 @@ export const delivery = internalQueryGeneric({
   args: { id: v.id("eventNotifications") }, handler: async (ctx, { id }) => {
     const row = await ctx.db.get(id);
     if (!row || row.deleted) return null;
-    const subscriptions = await ctx.db.query("pushSubscriptions").withIndex("by_owner", q => q.eq("owner", row.owner)).collect();
+    const pref=await ctx.db.query("notificationPrefs").withIndex("by_owner",q=>q.eq("owner",row.owner)).first();
+    const kind=row.kind||"dayBefore";
+    if((kind==="dayBefore"||kind==="eventDay")&&pref?.ticketNotifications===false)return null;
+    if(row.channel==="announcement"&&pref?.announcements===false)return null;
+    if(row.channel==="social"&&pref?.socialInteractions===false)return null;
+    const subscriptions = pref?.pushNotifications===false?[]:await ctx.db.query("pushSubscriptions").withIndex("by_owner", q => q.eq("owner", row.owner)).collect();
     return { title: row.title, body: row.body, subscriptions };
   },
 });
