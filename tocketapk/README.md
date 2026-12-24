@@ -4,8 +4,8 @@ Flutter Android client connected to the production Tocket Firebase Authenticatio
 
 ## Install
 
-Use the 64-bit download button on https://tocket.vercel.app/ for modern Android phones.
-Older 32-bit phones can use the separate 32-bit download. The local Tocket.apk build is universal.
+The local Tocket.apk build is universal. Split 64-bit and 32-bit APKs are built in
+frontend/public/downloads when preparing an updated landing-page download.
 The testing APK uses the local debug signing key. Configure a dedicated release signing key before Google Play distribution.
 
 ## Features
