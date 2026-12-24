@@ -11,7 +11,7 @@ export function TicketsPlay() {
     <header className="flex items-start gap-4 border-b border-black/10 pb-6 dark:border-white/10">
       <span className="rounded-2xl bg-blue-500/10 p-3 text-blue-600 dark:text-blue-400"><Gamepad2 className="h-6 w-6"/></span>
       <div><p className="text-xs font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">Your experiences</p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Tickets Play</h1>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Play</h1>
         <p className="mt-2 text-sm opacity-70">Choose an event to complete challenges, play with friends and capture moments.</p>
       </div>
     </header>

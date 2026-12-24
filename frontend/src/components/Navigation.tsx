@@ -20,7 +20,7 @@ export function Navigation({
 }: NavigationProps) {
   const navItems = [
     { id: NavSection.Tickets, label: 'Tickets', icon: TicketIcon, count: upcomingCount },
-    { id: NavSection.Play, label: 'Tickets Play', icon: Gamepad2, count: undefined },
+    { id: NavSection.Play, label: 'Play', icon: Gamepad2, count: undefined },
     { id: NavSection.Profile, label: 'Profile', icon: User, count: undefined },
   ];
 
