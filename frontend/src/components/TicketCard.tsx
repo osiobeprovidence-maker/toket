@@ -1,4 +1,5 @@
-import { ArrowUpRight } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowUpRight, Ticket as TicketIcon, X } from 'lucide-react';
 import { Ticket } from '../types/ticket';
 import { formatCompactDate, formatEventTime, getRelativeDayLabel, isPastEvent } from '../utils/dateUtils';
 import { getResolvedFileUrl } from '../services/walletStorage';
@@ -77,4 +78,17 @@ export function TicketCard({
       </div>
     </button>
   );
+}
+
+export function TicketCollectionCard({tickets,onSelect,variant='default',use24HourTime=false}:{tickets:Ticket[];onSelect:(ticket:Ticket)=>void;variant?:'default'|'compact';use24HourTime?:boolean}) {
+  const [choosing,setChoosing]=useState(false);
+  const first=tickets[0];
+  if(!first)return null;
+  return <>
+    <div className="relative">
+      <TicketCard ticket={first} onSelect={()=>tickets.length===1?onSelect(first):setChoosing(true)} variant={variant} use24HourTime={use24HourTime}/>
+      {tickets.length>1&&<span className="pointer-events-none absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-bold text-white shadow"><TicketIcon className="h-3.5 w-3.5"/>{tickets.length} tickets</span>}
+    </div>
+    {choosing&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={()=>setChoosing(false)}><section role="dialog" aria-modal="true" aria-label={`Tickets for ${first.eventName}`} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-[#14171E]" onClick={e=>e.stopPropagation()}><header className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-600">{tickets.length} tickets saved</p><h2 className="mt-1 text-xl font-bold">{first.eventName}</h2><p className="mt-1 text-sm opacity-65">Choose the ticket you want to open.</p></div><button onClick={()=>setChoosing(false)} aria-label="Close ticket list" className="rounded-lg p-2 hover:bg-black/5 dark:hover:bg-white/10"><X className="h-5 w-5"/></button></header><div className="mt-4 max-h-72 space-y-2 overflow-y-auto">{tickets.map(ticket=><button key={ticket.id} onClick={()=>{setChoosing(false);onSelect(ticket)}} className="flex w-full items-center justify-between gap-3 rounded-xl border border-black/10 px-3 py-3 text-left hover:border-blue-500/50 dark:border-white/10"><span className="min-w-0"><strong className="block truncate text-sm">{ticket.ticketType||'Ticket'}</strong><small className="mt-0.5 block truncate opacity-60">{ticket.ticketHolder||'Ticket holder'}</small></span><span className="shrink-0 font-mono text-xs opacity-65">{ticket.bookingReference}</span></button>)}</div></section></div>}
+  </>;
 }
