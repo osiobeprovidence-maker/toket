@@ -4,20 +4,7 @@ import { makeFunctionReference } from 'convex/server';
 import { Bell, Plus, Search, Ticket as TicketIcon, X, UsersRound } from 'lucide-react';
 import { Ticket, UserProfile } from '../types/ticket';
 import { isUpcomingEvent } from '../utils/dateUtils';
-import { TicketCollectionCard } from './TicketCard';
-
-function groupByEvent(tickets: Ticket[]): Ticket[][] {
-  const groups = new Map<string, Ticket[]>();
-  for (const ticket of tickets) {
-    const key = [ticket.eventName, ticket.eventDate, ticket.eventTime, ticket.venue, ticket.city]
-      .map(value => value.trim().toLocaleLowerCase())
-      .join('|');
-    const group = groups.get(key);
-    if (group) group.push(ticket);
-    else groups.set(key, [ticket]);
-  }
-  return [...groups.values()];
-}
+import { TicketCard } from './TicketCard';
 
 interface TicketsHomeProps {
   tickets: Ticket[];
@@ -62,15 +49,14 @@ export function TicketsHome({
       .filter((t) => isUpcomingEvent(t.eventDate))
       .sort((a, b) => a.eventDate.localeCompare(b.eventDate));
   }, [filteredTickets]);
-  const upcomingGroups = useMemo(() => groupByEvent(upcomingTickets), [upcomingTickets]);
 
-  const recentlyAddedGroups = useMemo(() => {
-    return groupByEvent([...filteredTickets]
+  const recentlyAddedTickets = useMemo(() => {
+    return [...filteredTickets]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 4));
+      .slice(0, 4);
   }, [filteredTickets]);
 
-  const totalUpcomingCount = useMemo(() => groupByEvent(tickets.filter((t) => isUpcomingEvent(t.eventDate))).length, [tickets]);
+  const totalUpcomingCount = useMemo(() => tickets.filter((t) => isUpcomingEvent(t.eventDate)).length, [tickets]);
 
   return (
     <div className="animate-fade-in">
@@ -157,7 +143,7 @@ export function TicketsHome({
               <section aria-labelledby="upcoming-heading">
                 <div className="flex items-baseline justify-between mb-4">
                   <h2 id="upcoming-heading" className="font-display text-xl font-semibold tracking-tight text-[#0A0A0B] dark:text-[#F5F6F8]">Upcoming</h2>
-                  <span className="text-xs font-medium text-[#646870] dark:text-[#9499A6] tabular-nums">{upcomingGroups.length} {upcomingGroups.length === 1 ? 'event' : 'events'}</span>
+                  <span className="text-xs font-medium text-[#646870] dark:text-[#9499A6] tabular-nums">{upcomingTickets.length} {upcomingTickets.length === 1 ? 'event' : 'events'}</span>
                 </div>
 
                 {upcomingTickets.length === 0 ? (
@@ -172,8 +158,8 @@ export function TicketsHome({
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {upcomingGroups.map((group) => (
-                      <TicketCollectionCard key={group[0].id} tickets={group} onSelect={onSelectTicket} use24HourTime={use24HourTime} />
+                    {upcomingTickets.map((ticket) => (
+                      <TicketCard key={ticket.id} ticket={ticket} onSelect={onSelectTicket} use24HourTime={use24HourTime} />
                     ))}
                   </div>
                 )}
@@ -182,12 +168,12 @@ export function TicketsHome({
               <section aria-labelledby="recent-heading">
                 <div className="flex items-baseline justify-between mb-4">
                   <h2 id="recent-heading" className="font-display text-xl font-semibold tracking-tight text-[#0A0A0B] dark:text-[#F5F6F8]">Recently added</h2>
-                  <span className="text-xs font-medium text-[#646870] dark:text-[#9499A6] tabular-nums">Latest {recentlyAddedGroups.length}</span>
+                  <span className="text-xs font-medium text-[#646870] dark:text-[#9499A6] tabular-nums">Latest {recentlyAddedTickets.length}</span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {recentlyAddedGroups.map((group) => (
-                    <TicketCollectionCard key={`recent-${group[0].id}`} tickets={group} onSelect={onSelectTicket} variant="compact" use24HourTime={use24HourTime} />
+                  {recentlyAddedTickets.map((ticket) => (
+                    <TicketCard key={`recent-${ticket.id}`} ticket={ticket} onSelect={onSelectTicket} variant="compact" use24HourTime={use24HourTime} />
                   ))}
                 </div>
               </section>

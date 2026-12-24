@@ -453,7 +453,7 @@ export default function App() {
   const effectiveSection = (route === 'profile' || route === 'settings') ? NavSection.Profile : route === 'activity' ? NavSection.Inbox : activeSection;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
+    <div className="min-h-screen overflow-x-clip bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
       <WhatsNew accountId={profile.id}/>
       <Navigation
         activeSection={effectiveSection}
