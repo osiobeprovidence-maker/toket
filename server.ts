@@ -7,7 +7,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import { initDatabase } from './server/db.ts';
 import { createUserRouter } from './server/userRoutes.ts';
 import { createAdminRouter } from './server/adminRoutes.ts';
-import { createWaitlistRouter } from './server/waitlistRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,7 +25,6 @@ app.use(cors({ origin: ['http://localhost:5173', 'http://localhost:3000'], crede
 
   app.use('/api', createUserRouter(database));
   app.use('/api/admin', createAdminRouter(database));
-  app.use('/api', createWaitlistRouter(database));
 
   return { app, db: database };
 }

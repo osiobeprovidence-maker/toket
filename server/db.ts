@@ -229,37 +229,8 @@ export function initDatabase(dbPath?: string): DatabaseSync {
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
     CREATE INDEX IF NOT EXISTS idx_support_requests_status ON support_requests(status);
 
-    CREATE TABLE IF NOT EXISTS waitlist_registrations (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      phone TEXT,
-      referral_code TEXT,
-      referred_by TEXT,
-      status TEXT NOT NULL DEFAULT 'pending',
-      queue_position INTEGER NOT NULL DEFAULT 0,
-      invitation_code TEXT,
-      invited_at TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS invitations (
-      id TEXT PRIMARY KEY,
-      code TEXT NOT NULL UNIQUE,
-      email TEXT,
-      status TEXT NOT NULL DEFAULT 'pending',
-      created_by TEXT,
-      created_at TEXT NOT NULL,
-      expires_at TEXT,
-      redeemed_at TEXT,
-      redeemed_by TEXT
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_waitlist_email ON waitlist_registrations(email);
-    CREATE INDEX IF NOT EXISTS idx_waitlist_status ON waitlist_registrations(status);
-    CREATE INDEX IF NOT EXISTS idx_invitations_code ON invitations(code);
-    CREATE INDEX IF NOT EXISTS idx_invitations_status ON invitations(status);
+    DROP TABLE IF EXISTS waitlist_registrations;
+    DROP TABLE IF EXISTS invitations;
   `);
 
   seedRoleDefinitions(db);
