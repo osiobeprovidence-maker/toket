@@ -44,6 +44,7 @@ export const friends=query({args:{},handler:async ctx=>{
   const result:{owner:string;name:string}[]=[];
   for(const owner of owners){const m=await ctx.db.query("members").withIndex("by_subject",q=>q.eq("subject",owner)).first();
     const p=await ctx.db.query("eventProfiles").withIndex("by_owner",q=>q.eq("owner",owner)).first();
-    result.push({owner,name:p?.name||m?.name||"Tocket friend"});}
+    const avatar=await ctx.db.query("avatars").withIndex("by_owner",q=>q.eq("owner",owner)).first();
+    result.push({owner,name:p?.name||m?.name||"Tocket friend",avatarUrl:avatar?await ctx.storage.getUrl(avatar.storageId):null});}
   return result;
 }});

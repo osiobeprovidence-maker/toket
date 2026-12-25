@@ -42,7 +42,7 @@ export const inbox=queryGeneric({args:{},handler:async ctx=>{
   const user=await ctx.auth.getUserIdentity();if(!user)return [];
   const owner=user.tokenIdentifier;
   const prefs=await ctx.db.query("notificationPrefs").withIndex("by_owner",q=>q.eq("owner",owner)).first();
-  const activities:{id:string;kind:string;at:number;title:string;description:string;ticketId?:string;read:boolean;actor?:string}[]=[];
+  const activities:{id:string;kind:string;at:number;title:string;description:string;ticketId?:string;read:boolean;actor?:string;avatarUrl?:string|null;connectionId?:string;requestId?:string}[]=[];
   const passes=await ctx.db.query("eventPasses").withIndex("by_owner_ticket",q=>q.eq("owner",owner)).take(200);
   const events=new Map<string,{name:string;ticketId:string}>();
   for(const p of passes){
@@ -60,8 +60,10 @@ export const inbox=queryGeneric({args:{},handler:async ctx=>{
   }
   const followers=prefs?.socialInteractions===false?[]:await ctx.db.query("eventFollows").withIndex("by_target",q=>q.eq("target",owner)).take(100);
   for(const f of followers){const profile=await ctx.db.query("eventProfiles").withIndex("by_owner",q=>q.eq("owner",f.owner)).first();activities.push({id:`follow:${f._id}`,kind:"Follow",at:f._creationTime,title:`${profile?.name||"Someone"} followed you`,description:"New follower",read:false,actor:profile?.name});}
-  const connections=prefs?.socialInteractions===false?[]:await ctx.db.query("eventConnections").withIndex("by_target",q=>q.eq("target",owner)).take(100);
-  for(const c of connections){const profile=await ctx.db.query("eventProfiles").withIndex("by_owner",q=>q.eq("owner",c.owner)).first();activities.push({id:`connection:${c._id}`,kind:"Follow",at:c._creationTime,title:`${profile?.name||"Someone"} sent you a connection request`,description:"Social interaction",read:false,actor:profile?.name});}
+  const connections=await ctx.db.query("eventConnections").withIndex("by_target",q=>q.eq("target",owner)).take(100);
+  for(const c of connections){if(c.accepted)continue;const profile=await ctx.db.query("eventProfiles").withIndex("by_owner",q=>q.eq("owner",c.owner)).first();const avatar=await ctx.db.query("avatars").withIndex("by_owner",q=>q.eq("owner",c.owner)).first();activities.push({id:`connection:${c._id}`,kind:"Friend request",at:c._creationTime,title:`${profile?.name||"Someone"} sent you a friend request`,description:"You can accept or decline this request.",read:false,actor:profile?.name,avatarUrl:avatar?await ctx.storage.getUrl(avatar.storageId):null,connectionId:String(c._id)});}
+  const messageRequests=await ctx.db.query("chatRequests").withIndex("by_to",q=>q.eq("to",owner)).order("desc").take(100);
+  for(const request of messageRequests){if(request.status!=="pending")continue;const profile=await ctx.db.query("eventProfiles").withIndex("by_owner",q=>q.eq("owner",request.from)).first();const avatar=await ctx.db.query("avatars").withIndex("by_owner",q=>q.eq("owner",request.from)).first();activities.push({id:`messageRequest:${request._id}`,kind:"Message request",at:request.createdAt,title:`${profile?.name||"Someone"} sent you a message request`,description:request.text,read:false,actor:profile?.name,avatarUrl:avatar?await ctx.storage.getUrl(avatar.storageId):null,requestId:String(request._id)});}
   const states=await ctx.db.query("inboxActivityReads").withIndex("by_owner",q=>q.eq("owner",owner)).take(500);
   const readIds=new Set(states.map(s=>s.activityId));
   return activities.map(a=>({...a,read:readIds.has(a.id)})).sort((a,b)=>b.at-a.at).slice(0,300);
@@ -81,7 +83,8 @@ export const markAllInboxRead=mutationGeneric({args:{},handler:async ctx=>{
   const posts=await ctx.db.query("eventPosts").withIndex("by_owner",q=>q.eq("owner",owner)).take(200);
   for(const p of posts)if(validEvents.has(String(p.eventId))){ids.push(`post:${p._id}`);for(const c of await ctx.db.query("eventComments").withIndex("by_post",q=>q.eq("postId",p._id)).take(100))if(c.owner!==owner)ids.push(`comment:${c._id}`);for(const r of await ctx.db.query("eventReactions").withIndex("by_post",q=>q.eq("postId",p._id)).take(100))if(r.owner!==owner)ids.push(`reaction:${r._id}`);}
   for(const f of await ctx.db.query("eventFollows").withIndex("by_target",q=>q.eq("target",owner)).take(100))ids.push(`follow:${f._id}`);
-  for(const c of await ctx.db.query("eventConnections").withIndex("by_target",q=>q.eq("target",owner)).take(100))ids.push(`connection:${c._id}`);
+  for(const c of await ctx.db.query("eventConnections").withIndex("by_target",q=>q.eq("target",owner)).take(100))if(!c.accepted)ids.push(`connection:${c._id}`);
+  for(const request of await ctx.db.query("chatRequests").withIndex("by_to",q=>q.eq("to",owner)).take(100))if(request.status==="pending")ids.push(`messageRequest:${request._id}`);
   let changed=0;for(const activityId of ids){const old=await ctx.db.query("inboxActivityReads").withIndex("by_owner_activity",q=>q.eq("owner",owner).eq("activityId",activityId)).first();if(!old){await ctx.db.insert("inboxActivityReads",{owner,activityId,readAt:Date.now()});changed++;}}
   return changed;
 }});

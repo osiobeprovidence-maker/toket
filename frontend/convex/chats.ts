@@ -13,7 +13,11 @@ async function connected(ctx: any, a: string, b: string) {
   const ab = await ctx.db.query("eventConnections").withIndex("by_pair", (q: any) => q.eq("owner", a).eq("target", b)).first();
   if (ab?.accepted) return true;
   const ba = await ctx.db.query("eventConnections").withIndex("by_pair", (q: any) => q.eq("owner", b).eq("target", a)).first();
-  return !!ba?.accepted;
+  if (ba?.accepted) return true;
+  const sentInvites = await ctx.db.query("experienceInvites").withIndex("by_from", (q: any) => q.eq("from", a)).take(200);
+  if (sentInvites.some((invite: any) => invite.status === "accepted" && invite.acceptedBy === b)) return true;
+  const acceptedInvites = await ctx.db.query("experienceInvites").withIndex("by_accepted", (q: any) => q.eq("acceptedBy", a)).take(200);
+  return acceptedInvites.some((invite: any) => invite.status === "accepted" && invite.from === b);
 }
 
 async function profile(ctx: any, owner: string) {
@@ -64,7 +68,7 @@ export const searchPeople = query({
     return await Promise.all(matches.map(async (row: any) => {
       const outgoing = await ctx.db.query("eventConnections").withIndex("by_pair", (q: any) => q.eq("owner", user.tokenIdentifier).eq("target", row.owner)).first();
       const incoming = await ctx.db.query("eventConnections").withIndex("by_pair", (q: any) => q.eq("owner", row.owner).eq("target", user.tokenIdentifier)).first();
-      return { owner: row.owner, name: row.name, avatarUrl: await avatarUrl(ctx, row.owner), connected: await connected(ctx, user.tokenIdentifier, row.owner), blocked: await blocked(ctx, user.tokenIdentifier, row.owner), outgoingPending: !!outgoing && !outgoing.accepted, incomingRequestId: incoming && !incoming.accepted ? incoming._id : undefined };
+      return { owner: row.owner, name: row.name, interests: row.interests, avatarUrl: await avatarUrl(ctx, row.owner), connected: await connected(ctx, user.tokenIdentifier, row.owner), blocked: await blocked(ctx, user.tokenIdentifier, row.owner), outgoingPending: !!outgoing && !outgoing.accepted, incomingRequestId: incoming && !incoming.accepted ? incoming._id : undefined };
     }));
   },
 });

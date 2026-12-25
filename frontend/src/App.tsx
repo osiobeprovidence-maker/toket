@@ -124,6 +124,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
   const [activeSection, setActiveSection] = useState<NavSection>(() => sectionFromPath(window.location.pathname));
+  const [navDrawerOpen, setNavDrawerOpen] = useState(false);
   const [signInPrefillEmail, setSignInPrefillEmail] = useState('');
 
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -453,6 +454,7 @@ export default function App() {
 
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const effectiveSection = route === 'activity' ? NavSection.Inbox : (path === '/wallet/inbox' || path === '/history') ? NavSection.Inbox : path === '/circles' ? NavSection.Chat : (route === 'profile' || route === 'settings') ? activeSection : activeSection;
+  const isChatPage = effectiveSection === NavSection.Chat && path !== '/circles';
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
@@ -464,11 +466,13 @@ export default function App() {
         onRequestLogout={() => setIsLogoutDialogOpen(true)}
         profile={profile}
         upcomingCount={upcomingCount}
+        drawerOpen={navDrawerOpen}
+        onCloseDrawer={() => setNavDrawerOpen(false)}
       />
 
       <main className="flex-1 min-w-0 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 md:px-10 md:py-10">
         <div className="mx-auto max-w-5xl">
-          <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onProfile={()=>handleWalletNav(NavSection.Profile)} onSettings={section=>{navigateTo('/settings');if(section)window.location.hash=section;}} onLogout={()=>setIsLogoutDialogOpen(true)}/>
+          {!isChatPage && <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onProfile={()=>handleWalletNav(NavSection.Profile)} onSettings={section=>{navigateTo('/settings');if(section)window.location.hash=section;}} onLogout={()=>setIsLogoutDialogOpen(true)}/>}
           {syncError && <div role="alert" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-900">
             {syncError} <button className="ml-2 font-semibold underline" onClick={() => setMigrationAttempt(n => n + 1)}>Retry sync</button>
           </div>}
@@ -486,7 +490,7 @@ export default function App() {
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} />}
           {effectiveSection === NavSection.Chat && path === '/circles' && <CirclesPage/>}
-            {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenCircle={id=>{navigateTo('/circles');if(id==='create')window.history.replaceState({},'','/circles?create=1');else if(id)window.history.replaceState({},'',`/circles?open=${encodeURIComponent(id)}`);}}/>}
+            {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenMenu={() => setNavDrawerOpen(true)} onOpenNotifications={() => handleWalletNav(NavSection.Inbox)} onOpenCircle={id=>{navigateTo('/circles');if(id==='create')window.history.replaceState({},'','/circles?create=1');else if(id)window.history.replaceState({},'',`/circles?open=${encodeURIComponent(id)}`);}}/>}
           {effectiveSection === NavSection.Play && <TicketsPlay/>}
           {effectiveSection === NavSection.Profile && (
             <ProfileView
