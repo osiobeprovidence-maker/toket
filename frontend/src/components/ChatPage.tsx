@@ -61,7 +61,7 @@ export function ChatPage({ onOpenCircle, onOpenMenu, onOpenNotifications }: { on
   const acceptConnection = useMutation(ref('eventSocial:accept'));
 
   const eventChats = conversations?.filter(item => item.kind === 'event') ?? [];
-  const conversationEntries = useMemo<ConversationEntry[]>([
+  const conversationEntries = useMemo<ConversationEntry[]>(() => [
     ...(conversations ?? []).map(item => ({ id: item._id, kind: item.kind, title: item.title, avatarUrl: item.avatarUrl, preview: item.preview, updatedAt: item.updatedAt, unread: item.unread, conversation: item })),
     ...(circles ?? []).map(circle => ({ id: circle._id, kind: 'group' as const, title: circle.name, avatarUrl: circle.avatarUrl, preview: circle.latestMessage || `${circle.memberCount} members`, updatedAt: circle.latestMessageAt || 0, unread: circle.unreadCount, circle })),
     ...(friends ?? []).filter(friend => !(conversations ?? []).some(item => item.kind === 'direct' && item.otherOwner === friend.owner)).map(friend => ({ id: `friend:${friend.owner}`, kind: 'direct' as const, title: friend.name, avatarUrl: friend.avatarUrl, preview: 'Start a conversation', updatedAt: 0, unread: 0, friend: { ...friend, connected: true } })),
