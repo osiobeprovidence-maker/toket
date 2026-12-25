@@ -1,4 +1,5 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
 import { canViewStatus, statusExpiresAt } from "./chatPolicy.mjs";
 
@@ -101,11 +102,11 @@ export const searchMessages = query({
 export const myPreferences = query({ args: {}, handler: async (ctx) => {
   const user = await identity(ctx);
   const row = await preferences(ctx, user.tokenIdentifier);
-  return { whoCanMessage: row?.whoCanMessage || "everyone", readReceipts: row?.readReceipts ?? true };
+  return { whoCanMessage: row?.whoCanMessage || "everyone", readReceipts: row?.readReceipts ?? true, messageNotifications: row?.messageNotifications ?? true, groupNotifications: row?.groupNotifications ?? true };
 } });
 
 export const savePreferences = mutation({
-  args: { whoCanMessage: v.union(v.literal("connections"), v.literal("everyone"), v.literal("nobody")), readReceipts: v.boolean() },
+  args: { whoCanMessage: v.union(v.literal("connections"), v.literal("everyone"), v.literal("nobody")), readReceipts: v.boolean(), messageNotifications: v.boolean(), groupNotifications: v.boolean() },
   handler: async (ctx, args) => {
     const user = await identity(ctx);
     const old = await preferences(ctx, user.tokenIdentifier);
@@ -113,6 +114,12 @@ export const savePreferences = mutation({
     else await ctx.db.insert("chatPreferences", { owner: user.tokenIdentifier, ...args });
   },
 });
+
+export const pushDelivery = internalQuery({ args: { owner: v.string(), group: v.boolean() }, handler: async (ctx, { owner, group }) => {
+  const pref = await preferences(ctx, owner);
+  if (group ? pref?.groupNotifications === false : pref?.messageNotifications === false) return [];
+  return await ctx.db.query("pushSubscriptions").withIndex("by_owner", (q: any) => q.eq("owner", owner)).collect();
+} });
 
 export const blockedPeople = query({ args: {}, handler: async (ctx) => {
   const user = await identity(ctx);
@@ -354,6 +361,8 @@ export const send = mutation({
     const now = Date.now();
     await ctx.db.insert("chatMessages", { conversationId: args.conversationId, sender: user.tokenIdentifier, text, storageId: args.storageId, mediaType: args.mediaType, createdAt: now, readBy: [user.tokenIdentifier] });
     await ctx.db.patch(conversation._id, { updatedAt: now, lastMessage: args.mediaType ? `Shared a ${args.mediaType}` : text });
+    const sender = await profile(ctx, user.tokenIdentifier);
+    for (const owner of conversation.participants) if (owner !== user.tokenIdentifier) await ctx.scheduler.runAfter(0, makeFunctionReference("push:sendChat") as any, { owner, group: false, title: sender?.name || "New Tocket message", body: args.mediaType ? `Shared a ${args.mediaType}` : text.slice(0, 160) });
   },
 });
 

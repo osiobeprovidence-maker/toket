@@ -43,3 +43,19 @@ export const send = internalActionGeneric({
     }));
   },
 });
+
+export const sendChat = internalActionGeneric({
+  args: { owner: v.string(), group: v.boolean(), title: v.string(), body: v.string() },
+  handler: async (ctx, args) => {
+    if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
+    const subscriptions = await ctx.runQuery(ref("chats:pushDelivery"), { owner: args.owner, group: args.group });
+    await Promise.all(subscriptions.map(async (subscription: any) => {
+      try {
+        const body = encrypt(JSON.stringify({ title: args.title, body: args.body, url: "/chat" }), subscription.p256dh, subscription.auth);
+        const response = await fetch(subscription.endpoint, { method: "POST", redirect: "error", headers: { Authorization: vapid(subscription.endpoint), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400" }, body });
+        if (response.status === 404 || response.status === 410) await ctx.runMutation(ref("notifications:prune"), { id: subscription._id });
+        else if (!response.ok) console.error("Chat push delivery failed", response.status);
+      } catch (error) { console.error("Chat push delivery failed", String(error)); }
+    }));
+  },
+});
