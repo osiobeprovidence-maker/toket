@@ -486,7 +486,7 @@ export default function App() {
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} />}
           {effectiveSection === NavSection.Chat && path === '/circles' && <CirclesPage/>}
-          {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenCircle={id=>{navigateTo('/circles');if(id)window.history.replaceState({},'',`/circles?open=${encodeURIComponent(id)}`);}}/>}
+            {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenCircle={id=>{navigateTo('/circles');if(id==='create')window.history.replaceState({},'','/circles?create=1');else if(id)window.history.replaceState({},'',`/circles?open=${encodeURIComponent(id)}`);}}/>}
           {effectiveSection === NavSection.Play && <TicketsPlay/>}
           {effectiveSection === NavSection.Profile && (
             <ProfileView

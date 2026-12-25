@@ -13,6 +13,7 @@ import type * as admin from "../admin.js";
 import type * as adminPolicy from "../adminPolicy.js";
 import type * as avatars from "../avatars.js";
 import type * as challengeCatalog from "../challengeCatalog.js";
+import type * as chatPolicy from "../chatPolicy.js";
 import type * as chats from "../chats.js";
 import type * as circles from "../circles.js";
 import type * as contacts from "../contacts.js";
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   adminPolicy: typeof adminPolicy;
   avatars: typeof avatars;
   challengeCatalog: typeof challengeCatalog;
+  chatPolicy: typeof chatPolicy;
   chats: typeof chats;
   circles: typeof circles;
   contacts: typeof contacts;
