@@ -273,7 +273,6 @@ export const start = mutation({
     const targetPreferences = await preferences(ctx, target);
     if (targetPreferences?.whoCanMessage === "nobody" || (targetPreferences?.whoCanMessage === "connections" && !isConnected)) throw new Error("This person is not accepting messages from you.");
     if (!isConnected) throw new Error("Connect with this person before starting a chat.");
-    if (!(await profile(ctx, target))?.visible) throw new Error("This profile is unavailable.");
     return await createConversation(ctx, "direct", [user.tokenIdentifier, target]);
   },
 });
