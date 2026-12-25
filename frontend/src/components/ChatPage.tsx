@@ -7,7 +7,7 @@ const ref = (name: string) => makeFunctionReference(name) as any;
 type Tab = 'Chats' | 'Event Chats' | 'Requests' | 'Find People';
 type Conversation = { _id: string; kind: 'direct' | 'event'; eventId?: string; title: string; avatarUrl?: string | null; otherOwner?: string; otherName?: string; preview: string; updatedAt: number; unread: number };
 type Circle = { _id: string; name: string; memberCount: number; latestMessage: string; latestMessageAt: number; unreadCount: number };
-type Person = { owner: string; name: string; avatarUrl?: string | null; connected: boolean; blocked?: boolean };
+type Person = { owner: string; name: string; avatarUrl?: string | null; connected: boolean; blocked?: boolean; outgoingPending?: boolean; incomingRequestId?: string };
 type ChatMessage = { _id: string; sender: string; mine: boolean; text: string; mediaType?: 'image' | 'video'; mediaUrl?: string | null; createdAt: number; read?: boolean };
 type Status = { _id: string; owner: string; mine: boolean; ownerName: string; avatarUrl?: string | null; text: string; mediaType?: 'image' | 'video'; mediaUrl?: string | null; background?: string; audience: 'connections' | 'selected' | 'exclude'; createdAt: number; expiresAt: number; viewed: boolean; viewCount?: number };
 
@@ -54,6 +54,8 @@ export function ChatPage({ onOpenCircle }: { onOpenCircle: (circleId: string) =>
   const markStatusViewed = useMutation(ref('chats:markStatusViewed'));
   const savePreferences = useMutation(ref('chats:savePreferences'));
   const blockPerson = useMutation(ref('chats:blockPerson'));
+  const requestConnection = useMutation(ref('eventSocial:requestConnection'));
+  const acceptConnection = useMutation(ref('eventSocial:accept'));
 
   const direct = conversations?.filter(item => item.kind === 'direct') ?? [];
   const eventChats = conversations?.filter(item => item.kind === 'event') ?? [];
@@ -86,6 +88,13 @@ export function ChatPage({ onOpenCircle }: { onOpenCircle: (circleId: string) =>
     if (person.blocked) { setNotice('Messaging is unavailable for this account.'); return; }
     if (!person.connected) { setRequesting(person); return; }
     await run(async () => { const id = await start({ target: person.owner }); const existing = direct.find(item => item._id === id); setSelected(existing || { _id: id, kind: 'direct', title: person.name, otherOwner: person.owner, preview: 'Start a conversation', unread: 0, updatedAt: Date.now() }); setTab('Chats'); });
+  }
+  async function findPersonAction(person: Person) {
+    if (person.blocked) { setNotice('Messaging is unavailable for this account.'); return; }
+    if (person.connected) { await openPerson(person); return; }
+    if (person.incomingRequestId) { await run(() => acceptConnection({ id: person.incomingRequestId })); return; }
+    if (person.outgoingPending) { setNotice(`Your connection request to ${person.name} is waiting for a reply.`); return; }
+    await run(async () => { await requestConnection({ target: person.owner }); setNotice(`Connection request sent to ${person.name}.`); });
   }
   async function sendRequest() {
     if (!requesting) return;
@@ -153,7 +162,7 @@ export function ChatPage({ onOpenCircle }: { onOpenCircle: (circleId: string) =>
     </div>
 
     {search.trim().length >= 2 && <section className="space-y-3"><h2 className="text-sm font-bold uppercase tracking-wide opacity-60">Search results</h2><div className="grid gap-2 md:grid-cols-2">
-      {(people ?? []).map(person => <button key={person.owner} type="button" onClick={() => void openPerson(person)} className="flex min-h-14 items-center gap-3 rounded-2xl border border-black/10 bg-white p-3 text-left dark:border-white/10 dark:bg-[#15181e]"><Avatar name={person.name} src={person.avatarUrl}/><span className="min-w-0 flex-1 truncate text-sm font-semibold">{person.name}</span><span className="text-xs text-blue-600">{person.blocked ? 'Unavailable' : person.connected ? 'Message' : 'Request'}</span></button>)}
+      {(people ?? []).map(person => <button key={person.owner} type="button" onClick={() => void (tab === 'Find People' ? findPersonAction(person) : openPerson(person))} className="flex min-h-14 items-center gap-3 rounded-2xl border border-black/10 bg-white p-3 text-left dark:border-white/10 dark:bg-[#15181e]"><Avatar name={person.name} src={person.avatarUrl}/><span className="min-w-0 flex-1 truncate text-sm font-semibold">{person.name}</span><span className="text-xs text-blue-600">{person.blocked ? 'Unavailable' : person.connected ? 'Message' : person.incomingRequestId ? 'Accept' : person.outgoingPending ? 'Requested' : tab === 'Find People' ? 'Connect' : 'Message request'}</span></button>)}
       {(messageMatches ?? []).map((match, index) => <button key={`${match.conversationId}-${index}`} type="button" onClick={() => { if (match.kind === 'circle') { onOpenCircle(match.conversationId); return; } const found = conversations?.find(item => item._id === match.conversationId); if (found) { setTab('Chats'); setSelected(found); } }} className="flex min-h-14 items-center gap-3 rounded-2xl border border-black/10 bg-white p-3 text-left dark:border-white/10 dark:bg-[#15181e]"><MessageCircle className="ml-1 h-5 w-5 shrink-0 text-blue-600"/><span className="min-w-0 flex-1"><strong className="block truncate text-sm">{match.title}</strong><span className="block truncate text-xs opacity-60">{match.text}</span></span><small className="text-[10px] opacity-50">{timeLabel(match.createdAt)}</small></button>)}
       {people?.length === 0 && messageMatches?.length === 0 && <p className="rounded-xl border border-dashed border-black/10 p-5 text-sm opacity-55">No matching people or messages.</p>}
     </div></section>}

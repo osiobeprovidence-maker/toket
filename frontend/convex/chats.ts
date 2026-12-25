@@ -60,7 +60,11 @@ export const searchPeople = query({
     if (!term) return [];
     const rows = await ctx.db.query("eventProfiles").take(500);
     const matches = rows.filter((row: any) => row.owner !== user.tokenIdentifier && row.visible && row.name.toLocaleLowerCase().includes(term)).slice(0, 20);
-    return await Promise.all(matches.map(async (row: any) => ({ owner: row.owner, name: row.name, avatarUrl: await avatarUrl(ctx, row.owner), connected: await connected(ctx, user.tokenIdentifier, row.owner), blocked: await blocked(ctx, user.tokenIdentifier, row.owner) })));
+    return await Promise.all(matches.map(async (row: any) => {
+      const outgoing = await ctx.db.query("eventConnections").withIndex("by_pair", (q: any) => q.eq("owner", user.tokenIdentifier).eq("target", row.owner)).first();
+      const incoming = await ctx.db.query("eventConnections").withIndex("by_pair", (q: any) => q.eq("owner", row.owner).eq("target", user.tokenIdentifier)).first();
+      return { owner: row.owner, name: row.name, avatarUrl: await avatarUrl(ctx, row.owner), connected: await connected(ctx, user.tokenIdentifier, row.owner), blocked: await blocked(ctx, user.tokenIdentifier, row.owner), outgoingPending: !!outgoing && !outgoing.accepted, incomingRequestId: incoming && !incoming.accepted ? incoming._id : undefined };
+    }));
   },
 });
 
@@ -303,6 +307,7 @@ export const startEvent = mutation({
   handler: async (ctx, { eventId, target }) => {
     const user = await identity(ctx);
     if (user.tokenIdentifier === target || !await connected(ctx, user.tokenIdentifier, target)) throw new Error("Event chats are available with connected friends who hold a ticket.");
+    if (await blocked(ctx, user.tokenIdentifier, target) || (await preferences(ctx, target))?.whoCanMessage === "nobody") throw new Error("Messaging is unavailable for this account.");
     for (const owner of [user.tokenIdentifier, target]) {
       const pass = await ctx.db.query("eventPasses").withIndex("by_event_owner", (q: any) => q.eq("eventId", eventId).eq("owner", owner)).first();
       if (!pass) throw new Error("Both people need a ticket for this event.");
