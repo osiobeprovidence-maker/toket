@@ -8,5 +8,5 @@
     "strict": false,
     "skipLibCheck": true
   },
-  "include": ["./circles.ts", "./activityCentre.ts", "./eventFanout.ts", "./eventNotice.ts", "./notifications.ts", "./schema.ts"]
+  "include": ["./circles.ts", "./chats.ts", "./activityCentre.ts", "./eventFanout.ts", "./eventNotice.ts", "./notifications.ts", "./schema.ts"]
 }

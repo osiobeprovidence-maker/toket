@@ -44,6 +44,7 @@ import { SignInPage } from './components/auth/SignInPage';
 import { SignUpPage } from './components/auth/SignUpPage';
 import { ForgotPasswordPage } from './components/auth/ForgotPasswordPage';
 import { Navigation } from './components/Navigation';
+import { ChatPage } from './components/ChatPage';
 import { TicketsHome } from './components/TicketsHome';
 import { TicketsPlay } from './components/events/TicketsPlay';
 import { WalletHeaderActions } from './components/WalletHeaderActions';
@@ -57,8 +58,9 @@ import { OriginalFileModal } from './components/OriginalFileModal';
 import { LogoutConfirmDialog } from './components/LogoutConfirmDialog';
 import { SecureAdminConsole } from './components/admin/SecureAdminConsole';
 import { WhatsNew } from './components/WhatsNew';
+import { primaryDestinationForPath } from './utils/navigation';
 
-type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/wallet' | '/wallet/play' | '/wallet/inbox' | '/circles' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
+type AppPath = '/' | '/signin' | '/signup' | '/forgot-password' | '/chat' | '/wallet' | '/wallet/play' | '/wallet/inbox' | '/circles' | '/profile' | '/activity' | '/settings' | '/admin' | '/privacy' | '/terms';
 
 export default function App() {
   const { isAuthenticated } = useConvexAuth();
@@ -121,9 +123,7 @@ export default function App() {
   const [authInitialized, setAuthInitialized] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
-  const [activeSection, setActiveSection] = useState<NavSection>(() =>
-    window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : window.location.pathname.replace(/\/+$/, '') === '/circles' ? NavSection.Circles : (window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' || window.location.pathname.replace(/\/+$/, '') === '/activity' || window.location.pathname.replace(/\/+$/, '') === '/history') ? NavSection.Inbox : resolveRouteFromPathname(window.location.pathname) === 'profile' ? NavSection.Profile : NavSection.Tickets
-  );
+  const [activeSection, setActiveSection] = useState<NavSection>(() => sectionFromPath(window.location.pathname));
   const [signInPrefillEmail, setSignInPrefillEmail] = useState('');
 
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -149,8 +149,7 @@ export default function App() {
     const handlePopState = () => {
       const nextRoute = resolveRouteFromPathname(window.location.pathname);
       setRoute(nextRoute);
-      if (nextRoute === 'profile' || nextRoute === 'settings') setActiveSection(NavSection.Profile);
-      else if (nextRoute === 'wallet') setActiveSection(window.location.pathname.replace(/\/+$/, '') === '/wallet/play' ? NavSection.Play : window.location.pathname.replace(/\/+$/, '') === '/circles' ? NavSection.Circles : (window.location.pathname.replace(/\/+$/, '') === '/wallet/inbox' || window.location.pathname.replace(/\/+$/, '') === '/activity' || window.location.pathname.replace(/\/+$/, '') === '/history') ? NavSection.Inbox : NavSection.Tickets);
+      if (nextRoute === 'wallet') setActiveSection(sectionFromPath(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -162,6 +161,7 @@ export default function App() {
       if(pending && /^\/(i|experience)\/[a-z0-9]+$/.test(pending)){sessionStorage.removeItem('tocket_return_path');window.location.replace(pending);return;}
     }
     if (authInitialized && !profile && (route === 'wallet' || route === 'activity' || route === 'profile' || route === 'settings')) navigateTo('/signin', true);
+    if (authInitialized && profile && route === 'landing') navigateTo('/chat', true);
   }, [profile, route, navigateTo, authInitialized]);
 
   useEffect(() => {
@@ -304,8 +304,8 @@ export default function App() {
     setIsShowTicketOpen(false);
     setIsOriginalFileOpen(false);
     setSignInPrefillEmail('');
-    setActiveSection(NavSection.Tickets);
-    navigateTo('/wallet');
+    setActiveSection(NavSection.Chat);
+    navigateTo('/chat');
   }, [navigateTo]);
 
   const handleLogout = useCallback(() => {
@@ -356,7 +356,8 @@ export default function App() {
 
   const handleWalletNav = (section: NavSection) => {
     setActiveSection(section);
-    if (section === NavSection.Profile) navigateTo('/profile');
+    if (section === NavSection.Chat) navigateTo('/chat');
+    else if (section === NavSection.Profile) navigateTo('/profile');
     else if (section === NavSection.Play) navigateTo('/wallet/play');
     else if (section === NavSection.Circles) navigateTo('/circles');
     else if (section === NavSection.Activity) { setActiveSection(NavSection.Inbox); navigateTo('/wallet/inbox'); }
@@ -450,7 +451,8 @@ export default function App() {
 
   if (!profile) return null;
 
-  const effectiveSection = (route === 'profile' || route === 'settings') ? NavSection.Profile : route === 'activity' ? NavSection.Inbox : activeSection;
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  const effectiveSection = route === 'activity' ? NavSection.Inbox : (path === '/wallet/inbox' || path === '/history') ? NavSection.Inbox : path === '/circles' ? NavSection.Chat : (route === 'profile' || route === 'settings') ? activeSection : activeSection;
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
@@ -464,10 +466,9 @@ export default function App() {
         upcomingCount={upcomingCount}
       />
 
-      <main className="flex-1 min-w-0 px-4 pt-5 pb-24 sm:px-8 sm:pt-8 md:px-10 md:py-10">
+      <main className="flex-1 min-w-0 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 md:px-10 md:py-10">
         <div className="mx-auto max-w-5xl">
-          {(effectiveSection===NavSection.Play || effectiveSection===NavSection.Profile || effectiveSection===NavSection.Circles) &&
-            <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onCircles={()=>handleWalletNav(NavSection.Circles)} onProfile={()=>handleWalletNav(NavSection.Profile)}/>}
+          <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onProfile={()=>handleWalletNav(NavSection.Profile)} onSettings={section=>{navigateTo('/settings');if(section)window.location.hash=section;}} onLogout={()=>setIsLogoutDialogOpen(true)}/>
           {syncError && <div role="alert" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-900">
             {syncError} <button className="ml-2 font-semibold underline" onClick={() => setMigrationAttempt(n => n + 1)}>Retry sync</button>
           </div>}
@@ -484,7 +485,8 @@ export default function App() {
           )}
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} />}
-          {effectiveSection === NavSection.Circles && <CirclesPage/>}
+          {effectiveSection === NavSection.Chat && path === '/circles' && <CirclesPage/>}
+          {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenCircle={id=>{navigateTo('/circles');if(id)window.history.replaceState({},'',`/circles?open=${encodeURIComponent(id)}`);}}/>}
           {effectiveSection === NavSection.Play && <TicketsPlay/>}
           {effectiveSection === NavSection.Profile && (
             <ProfileView
@@ -555,12 +557,19 @@ export default function App() {
 
 type AppRoute = 'landing' | 'signin' | 'signup' | 'forgot-password' | 'wallet' | 'profile' | 'activity' | 'settings' | 'admin' | 'privacy' | 'terms';
 
+function sectionFromPath(pathname: string): NavSection {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/wallet/inbox' || path === '/activity' || path === '/history') return NavSection.Inbox;
+  const destination = primaryDestinationForPath(path);
+  return destination === 'chat' ? NavSection.Chat : destination === 'play' ? NavSection.Play : NavSection.Tickets;
+}
+
 function resolveRouteFromPathname(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
   if (clean === '/signin') return 'signin';
   if (clean === '/signup') return 'signup';
   if (clean === '/forgot-password') return 'forgot-password';
-  if (clean === '/wallet' || clean === '/wallet/play' || clean === '/wallet/inbox' || clean === '/circles' || clean === '/activity' || clean === '/history' || clean === '/app') return 'wallet';
+  if (clean === '/chat' || clean === '/wallet' || clean === '/wallet/play' || clean === '/wallet/inbox' || clean === '/circles' || clean === '/activity' || clean === '/history' || clean === '/app') return 'wallet';
   if (clean === '/profile') return 'profile';
   if (clean === '/settings') return 'settings';
   if (clean === '/admin' || clean.startsWith('/admin/')) return 'admin';

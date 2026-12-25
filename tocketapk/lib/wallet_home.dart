@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -7,6 +8,7 @@ import 'add_ticket.dart';
 import 'backend.dart';
 import 'ui.dart';
 import 'play.dart';
+import 'chat.dart';
 
 class WalletHome extends StatefulWidget {
   final Backend backend;
@@ -189,7 +191,7 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
     if (mounted)
       setState(() {
         dashboard = Map<String, dynamic>.from(d);
-        tab = 4;
+        tab = 6;
       });
   });
   Future<void> addTicket() async {
@@ -1112,10 +1114,10 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
           ? IconButton(
               icon: const Icon(Icons.arrow_back),
               onPressed: () => setState(
-                () => tab = tab == 4
-                    ? 2
+                () => tab = tab == 6
+                    ? 4
                     : tab == 5
-                    ? 3
+                    ? 4
                     : 0,
               ),
             )
@@ -1138,10 +1140,24 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
             child: const Icon(Icons.notifications_none),
           ),
         ),
-        IconButton(
-          tooltip: 'Profile',
-          onPressed: () => setState(() => tab = 2),
-          icon: CircleAvatar(
+        PopupMenuButton<String>(
+          tooltip: 'Profile and settings',
+          onSelected: (value) {
+            if (value == 'logout') {
+              unawaited(logout());
+            } else {
+              setState(() => tab = value == 'history' ? 5 : value == 'admin' ? 6 : 4);
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'profile', child: Text('View profile')),
+            const PopupMenuItem(value: 'settings', child: Text('Settings')),
+            const PopupMenuItem(value: 'history', child: Text('Activity history')),
+            if (admin) const PopupMenuItem(value: 'admin', child: Text('Super admin')),
+            const PopupMenuDivider(),
+            const PopupMenuItem(value: 'logout', child: Text('Log out')),
+          ],
+          child: CircleAvatar(
             radius: 15,
             backgroundImage: avatar == null ? null : NetworkImage(avatar!),
             child: avatar == null
@@ -1165,13 +1181,15 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
             ),
           )
         : tab == 0
-        ? wallet()
+        ? ChatPage(backend: api)
         : tab == 1
-        ? TicketsPlayPage(backend: api)
+        ? wallet()
         : tab == 2
-        ? profile()
+        ? TicketsPlayPage(backend: api)
         : tab == 3
         ? inbox()
+        : tab == 4
+        ? profile()
         : tab == 5
         ? history()
         : adminView(),
@@ -1181,21 +1199,15 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
             selectedIndex: tab,
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.confirmation_number_outlined),
-                label: 'Tickets',
-              ),
+              NavigationDestination(icon: Icon(Icons.forum_outlined), label: 'Chat'),
+              NavigationDestination(icon: Icon(Icons.confirmation_number_outlined), label: 'Tickets'),
               NavigationDestination(
                 icon: Icon(Icons.sports_esports_outlined),
                 label: 'Play',
               ),
-              NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                label: 'Profile',
-              ),
             ],
           ),
-    floatingActionButton: tab == 0
+    floatingActionButton: tab == 1
         ? FloatingActionButton.extended(
             onPressed: addTicket,
             icon: const Icon(Icons.add),

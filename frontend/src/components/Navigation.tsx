@@ -1,4 +1,6 @@
-import { Gamepad2, LogOut, Plus, Ticket as TicketIcon, User } from 'lucide-react';
+import { Gamepad2, LogOut, MessageCircle, Plus, Ticket as TicketIcon } from 'lucide-react';
+import { useQuery } from 'convex/react';
+import { makeFunctionReference } from 'convex/server';
 import { NavSection, UserProfile } from '../types/ticket';
 
 interface NavigationProps {
@@ -18,10 +20,13 @@ export function Navigation({
   profile,
   upcomingCount,
 }: NavigationProps) {
+  const conversations = useQuery(makeFunctionReference<'query'>('chats:list'), {}) as { unread: number }[] | undefined;
+  const circles = useQuery(makeFunctionReference<'query'>('circles:myCircles')) as { unreadCount?: number }[] | undefined;
+  const unreadChats = (conversations?.reduce((total, item) => total + item.unread, 0) || 0) + (circles?.reduce((total, item) => total + (item.unreadCount || 0), 0) || 0);
   const navItems = [
+    { id: NavSection.Chat, label: 'Chat', icon: MessageCircle, count: unreadChats || undefined },
     { id: NavSection.Tickets, label: 'Tickets', icon: TicketIcon, count: upcomingCount },
     { id: NavSection.Play, label: 'Play', icon: Gamepad2, count: undefined },
-    { id: NavSection.Profile, label: 'Profile', icon: User, count: undefined },
   ];
 
   return (
@@ -29,7 +34,7 @@ export function Navigation({
       <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:justify-between border-r border-black/[0.07] dark:border-white/[0.08] bg-white dark:bg-[#0F1116] px-5 py-7 sticky top-0 h-screen">
         <div>
           <div className="flex items-center justify-between px-2 mb-8">
-            <button type="button" onClick={() => onNavigate(NavSection.Tickets)} className="font-display text-2xl font-bold tracking-tight text-[#0A0A0B] dark:text-[#F5F6F8] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563EB] whitespace-nowrap shrink-0">tocket</button>
+            <button type="button" onClick={() => onNavigate(NavSection.Chat)} className="font-display text-2xl font-bold tracking-tight text-[#0A0A0B] dark:text-[#F5F6F8] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2563EB] whitespace-nowrap shrink-0">tocket</button>
           </div>
 
           <button type="button" onClick={onOpenAddTicket} className="w-full min-h-[44px] mb-7 inline-flex items-center justify-center gap-2 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] dark:bg-[#2563EB] dark:hover:bg-[#3B82F6] px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] whitespace-nowrap shrink-0 cursor-pointer">
@@ -67,7 +72,7 @@ export function Navigation({
         </div>
       </aside>
 
-      <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0F1116]/95 backdrop-blur-md">
+      <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0F1116]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         <div className="grid grid-cols-3 h-14 max-w-lg mx-auto">
           {navItems.map((item) => {
             const Icon = item.icon;

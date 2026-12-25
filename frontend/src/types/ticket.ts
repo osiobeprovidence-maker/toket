@@ -1,4 +1,5 @@
 export enum NavSection {
+  Chat = 'chat',
   Tickets = 'tickets',
   Play = 'play',
   Circles = 'circles',
