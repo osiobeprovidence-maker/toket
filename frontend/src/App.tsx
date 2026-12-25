@@ -470,8 +470,8 @@ export default function App() {
         onCloseDrawer={() => setNavDrawerOpen(false)}
       />
 
-      <main className="flex-1 min-w-0 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 md:px-10 md:py-10">
-        <div className="mx-auto max-w-5xl">
+      <main className={isChatPage ? 'h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] min-w-0 flex-1 overflow-hidden p-0 md:h-dvh' : 'flex-1 min-w-0 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 md:px-10 md:py-10'}>
+        <div className={isChatPage ? 'h-full min-h-0 w-full' : 'mx-auto max-w-5xl'}>
           {!isChatPage && <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onProfile={()=>handleWalletNav(NavSection.Profile)} onSettings={section=>{navigateTo('/settings');if(section)window.location.hash=section;}} onLogout={()=>setIsLogoutDialogOpen(true)}/>}
           {syncError && <div role="alert" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-900">
             {syncError} <button className="ml-2 font-semibold underline" onClick={() => setMigrationAttempt(n => n + 1)}>Retry sync</button>
