@@ -25,6 +25,7 @@ import type * as eventMedia from "../eventMedia.js";
 import type * as eventNotice from "../eventNotice.js";
 import type * as eventReminders from "../eventReminders.js";
 import type * as eventSocial from "../eventSocial.js";
+import type * as groupConversation from "../groupConversation.js";
 import type * as http from "../http.js";
 import type * as mobileAuth from "../mobileAuth.js";
 import type * as mobileExchange from "../mobileExchange.js";
@@ -61,6 +62,7 @@ declare const fullApi: ApiFromModules<{
   eventNotice: typeof eventNotice;
   eventReminders: typeof eventReminders;
   eventSocial: typeof eventSocial;
+  groupConversation: typeof groupConversation;
   http: typeof http;
   mobileAuth: typeof mobileAuth;
   mobileExchange: typeof mobileExchange;
