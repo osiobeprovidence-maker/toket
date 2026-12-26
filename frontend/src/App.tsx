@@ -493,7 +493,7 @@ export default function App() {
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} />}
           {effectiveSection === NavSection.Chat && path === '/circles' && <CirclesPage/>}
-            {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenMenu={() => setNavDrawerOpen(true)} onOpenNotifications={() => handleWalletNav(NavSection.Inbox)} onConversationStateChange={setChatConversationOpen}/>}
+            {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onConversationStateChange={setChatConversationOpen}/>}
           {effectiveSection === NavSection.Play && <TicketsPlay/>}
           {effectiveSection === NavSection.Profile && (
             <ProfileView

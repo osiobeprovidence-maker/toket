@@ -32,15 +32,18 @@ function demoEnabled(){return process.env.TOCKET_DEMO_SEED==="enabled" && proces
 function phaseAllowed(event:any,phase:string,pass:any,now:number){
   if(event.status==="cancelled" || (event.endAt && now>=event.endAt))return false;
   if(event.demo && demoEnabled())return true;
+  if(!pass?.confirmedAt)return false;
   const local=localParts(now,event.zone);
   if(phase==="before") return local.date<=event.date;
   if(phase==="after") return local.date>event.date;
-  return local.date===event.date && !!pass?.confirmedAt;
+  return local.date===event.date;
 }
 function validToken(token:string){return /^[a-f0-9]{32}$/.test(token)}
 export const create=mutation({args:{eventId:v.id("experienceEvents")},handler:async(ctx,{eventId})=>{
   const u=await identity(ctx),event=await ctx.db.get(eventId);
-  if(!event || (!(event.demo && demoEnabled()) && !(await ticketPass(ctx,eventId,u.tokenIdentifier)))) throw new Error("A linked ticket is required.");
+  const attendee=event?await ticketPass(ctx,eventId,u.tokenIdentifier):null;
+  if(!event || (!(event.demo && demoEnabled()) && (!attendee || !attendee.confirmedAt || (attendee.attendanceStatus!=="confirmed"&&!attendee.admitted)))) throw new Error("Confirm attendance with your linked ticket before starting Tocket Play.");
+  if(event.status==="cancelled"||(event.endAt&&Date.now()>=event.endAt))throw new Error("This event has ended or was cancelled.");
   const joined=await ctx.db.query("experienceMembers").withIndex("by_owner",q=>q.eq("owner",u.tokenIdentifier)).take(100);
   for(const m of joined){const group=await ctx.db.get(m.experienceId);if(group?.eventId===eventId)return group._id;}
   const old=await ctx.db.query("sharedExperiences").withIndex("by_owner",q=>q.eq("owner",u.tokenIdentifier)).collect();
@@ -145,10 +148,14 @@ export const progress=mutation({args:{id:v.id("sharedExperiences"),challengeId:v
 }});
 export const canUpload=query({args:{id:v.id("sharedExperiences")},handler:async(ctx,{id})=>{
   const u=await ctx.auth.getUserIdentity();if(!u)return false;
-  return !!(await ctx.db.query("experienceMembers").withIndex("by_pair",q=>q.eq("experienceId",id).eq("owner",u.tokenIdentifier)).first());
+  const membership=await ctx.db.query("experienceMembers").withIndex("by_pair",q=>q.eq("experienceId",id).eq("owner",u.tokenIdentifier)).first();
+  const group=await ctx.db.get(id),event=group&&await ctx.db.get(group.eventId),pass=group&&await ticketPass(ctx,group.eventId,u.tokenIdentifier);
+  return !!membership&&!!event&&event.status!=="cancelled"&&(!event.endAt||Date.now()<event.endAt)&&((event.demo&&demoEnabled())||!!pass?.confirmedAt);
 }});
 export const registerMedia=internalMutation({args:{id:v.id("sharedExperiences"),storageId:v.id("_storage"),visibility:v.string(),caption:v.string(),challengeId:v.optional(v.id("experienceChallenges")),mime:v.string()},handler:async(ctx,a)=>{
   const u=await identity(ctx);await member(ctx,a.id,u.tokenIdentifier);
+  const group=await ctx.db.get(a.id),event=group&&await ctx.db.get(group.eventId),pass=group&&await ticketPass(ctx,group.eventId,u.tokenIdentifier);
+  if(!event||event.status==="cancelled"||(event.endAt&&Date.now()>=event.endAt)||(!(event.demo&&demoEnabled())&&!pass?.confirmedAt))throw new Error("Confirm attendance before sharing event moments.");
   if(!["private","group"].includes(a.visibility))throw new Error("Invalid visibility.");
   if(a.challengeId){const c=await ctx.db.get(a.challengeId);if(!c||c.experienceId!==a.id||!c.revealedAt)throw new Error("Invalid challenge.");}
   return await ctx.db.insert("experienceMedia",{experienceId:a.id,owner:u.tokenIdentifier,storageId:a.storageId,visibility:a.visibility,caption:a.caption.slice(0,2000),mime:a.mime,createdAt:Date.now(),...(a.challengeId?{challengeId:a.challengeId}:{})});

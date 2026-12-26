@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { CalendarDays, Check, Compass, Image, MapPin, Music, Share2, Sparkles, Users, X } from 'lucide-react';
+import { CalendarDays, Check, Compass, Image, MapPin, Music, Play, Share2, Sparkles, Users, X } from 'lucide-react';
 import { auth } from '../../firebase/config';
 import type { Ticket } from '../../types/ticket';
 import { WrappedEntry } from './TocketWrapped';
@@ -36,16 +36,56 @@ export function Countdown({date,time,zone}:{date:string;time:string;zone?:string
     Math.floor(mins/1440)+'d '+Math.floor(mins%1440/60)+'h '+mins%60+'m to go';
   return <div className="rounded-xl bg-blue-500/10 px-4 py-3 text-sm font-semibold text-blue-600 dark:text-blue-400"><CalendarDays className="inline mr-2 h-4 w-4"/>{text}</div>;
 }
-type Linked = {pass:any;event:any};
+type Linked = {pass:any;event:any;checkInEligible:boolean;checkInOpensAt:number;checkInClosesAt:number};
 export function EventExperienceEntry({ticket}:{ticket:Ticket}) {
   const linked=useQuery(eventRef('eventExperience:forTicket'),{ticketId:ticket.id}) as Linked|null|undefined;
   const [open,setOpen]=useState(false);
+  const [confirming,setConfirming]=useState(false),[success,setSuccess]=useState(false),[chooseMode,setChooseMode]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [now,setNow]=useState(Date.now());
+  const confirmAttendance=useMutation(eventRef('eventExperience:confirmAttendance'));
+  const startPlay=useMutation(eventRef('eventExperience:startPlay'));
+  const createExperience=useMutation(eventRef('sharedExperience:create'));
+  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30000);return()=>window.clearInterval(timer)},[]);
+  const canCheckIn=!!linked&&!linked.pass.attendanceStatus&&!linked.pass.admitted&&now>=linked.checkInOpensAt&&now<=linked.checkInClosesAt&&linked.event.status!=='cancelled';
+  async function checkIn(){setBusy(true);setError('');try{await confirmAttendance({ticketId:ticket.id});setConfirming(false);setSuccess(true)}catch(e){setError(e instanceof Error?e.message:'Could not confirm attendance.')}finally{setBusy(false)}}
+  async function play(mode:'solo'|'friends') {if(!linked)return;setBusy(true);setError('');try{await startPlay({ticketId:ticket.id,mode});const id=await createExperience({eventId:linked.event._id});window.location.assign('/experience/'+id)}catch(e){setError(e instanceof Error?e.message:'Could not start Play.')}finally{setBusy(false)}}
   return <div className="space-y-3">
     <Countdown date={linked?.event.date || ticket.eventDate} time={linked?.event.time || ticket.eventTime} zone={linked?.event.zone}/>
+    {linked&&canCheckIn&&!linked.pass.attendanceStatus&&<section className="rounded-2xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-2">
+      <h3 className="font-bold">Ready to check in?</h3><p className="text-sm opacity-75">Have you arrived at the event? Check in to unlock your Tocket Play experience.</p>
+      <button className={button} onClick={()=>{setConfirming(true);setError('')}}>I'm Here</button>
+    </section>}
+    {linked?.pass.attendanceStatus==='confirmed'&&<p className="rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><Check className="inline mr-2 h-4 w-4"/>Attendance confirmed · {linked.pass.verificationStatus==='venue_verified'?'Venue verified':'User confirmed'}</p>}
+    {linked&&!canCheckIn&&!linked.pass.attendanceStatus&&<p className="text-sm opacity-70">Your event is coming up. Check in when you arrive to unlock Play.</p>}
     {linked ? <button className={button} onClick={()=>setOpen(true)}><Sparkles className="inline h-4 w-4 mr-2"/>Event experience</button> :
       linked===null && <p className="text-xs opacity-70">An organizer can link this ticket to an event experience.</p>}
     {linked && <WrappedEntry ticket={ticket}/>}
     {open && linked && createPortal(<Experience linked={linked} ticket={ticket} close={()=>setOpen(false)}/>,document.body)}
+    {(confirming||success)&&linked&&createPortal(<div role="dialog" aria-modal="true" aria-label={success?'Attendance confirmed':'Confirm attendance'} className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 sm:items-center sm:p-4">
+      <section className="w-full max-w-lg space-y-4 rounded-t-3xl bg-white p-5 text-[#101319] dark:bg-[#14171e] dark:text-white sm:rounded-3xl sm:p-6">
+        {success?<>
+          {(linked.event.coverUrl||ticket.coverImageUrl)&&<img src={linked.event.coverUrl||ticket.coverImageUrl} alt="" className="h-36 w-full rounded-2xl object-cover"/>}
+          <p className="text-xs font-bold uppercase tracking-widest text-emerald-600">Attendance confirmed · User confirmed</p>
+          <h2 className="text-3xl font-extrabold">YOU’RE IN!</h2><p className="text-sm opacity-75">Welcome to {linked.event.name}. Your experience starts now.</p>
+          {!chooseMode?<button disabled={busy} className={button+' w-full'} onClick={()=>setChooseMode(true)}><Play className="mr-2 inline h-4 w-4"/>Start Playing</button>:<>
+            <h3 className="pt-2 text-sm font-bold">HOW DO YOU WANT TO EXPERIENCE THIS EVENT?</h3>
+            <button disabled={busy} className={button+' w-full text-left'} onClick={()=>void play('solo')}><span className="block">PLAY SOLO</span><span className="mt-1 block text-xs font-normal text-white/80">Make your own experience.</span></button>
+            <button disabled={busy} className={secondary+' w-full text-left'} onClick={()=>void play('friends')}><span className="block">PLAY WITH FRIENDS</span><span className="mt-1 block text-xs opacity-70">Bring your people into the experience.</span></button>
+            <p className="text-xs opacity-65">Friends are not checked in automatically. Each person checks in with their own ticket.</p>
+          </>}
+        </>:<>
+          <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">Attendance check-in</p>
+          <h2 className="text-2xl font-bold">{linked.event.name}</h2>
+          <div className="space-y-1 text-sm opacity-75"><p>{linked.event.venue}</p><p>{linked.event.date} · {linked.event.time} ({linked.event.zone})</p><p>{ticket.ticketType} · {ticket.ticketHolder}</p><p>Ticket reference: {ticket.bookingReference}</p></div>
+          <p className="rounded-xl bg-blue-500/10 p-3 text-sm">I’m at this event and ready to check in.</p>
+          <p className="text-xs opacity-65">This records your confirmation. It does not mark your ticket as venue-verified.</p>
+          {error&&<p role="alert" className="text-sm text-red-500">{error}</p>}
+          <div className="flex gap-2"><button disabled={busy} className={button+' flex-1'} onClick={()=>void checkIn()}>{busy?'Checking in…':'Confirm Attendance'}</button><button disabled={busy} className={secondary} onClick={()=>setConfirming(false)}>Cancel</button></div>
+        </>}
+        {success&&error&&<p role="alert" className="text-sm text-red-500">{error}</p>}
+        <button className="text-sm opacity-65" onClick={()=>{setSuccess(false);setConfirming(false);setChooseMode(false);setError('')}}>Close</button>
+      </section>
+    </div>,document.body)}
   </div>;
 }
 const tabs=['Overview','Timeline','Moments','People','Event Guide'] as const;
@@ -120,13 +160,13 @@ function Experience({linked,ticket,close}:{linked:Linked;ticket:Ticket;close:()=
             <label className="flex gap-2"><input type="checkbox" checked={visible} onChange={e=>setVisible(e.target.checked)}/> Show me in People at This Event</label>
             <button disabled={busy} className={button} onClick={()=>run(()=>mutate({eventId,publish,visible}))}>I'm in!</button>
           </div>}
-          {pass.confirmedAt ? <p className="text-emerald-600 font-semibold"><Check className="inline mr-2"/>Admission confirmed</p> :
+          {pass.confirmedAt ? <p className="text-emerald-600 font-semibold"><Check className="inline mr-2"/>{pass.verificationStatus==='venue_verified'||pass.admitted?'Venue-verified attendance':'Attendance confirmed · User confirmed'}</p> :
             !pass.admitted && <div className="rounded-xl border border-black/10 dark:border-white/10 p-4">
               <p>Present this code to the event organizer for admission.</p><code className="block break-all mt-2 text-xs">{pass.scanCode}</code>
             </div>}
           {!!announcements?.length && <section><h3 className="font-bold">Announcements</h3>{announcements.map(a=><p key={a._id} className="mt-2 rounded-xl bg-blue-500/10 p-3">{a.text}</p>)}</section>}
         </>}
-        {tab>=1 && tab<=3 && !pass.confirmedAt && <p className="rounded-xl border border-black/10 dark:border-white/10 p-5">These sections open after your ticket is scanned and you confirm admission.</p>}
+        {tab>=1 && tab<=3 && !pass.confirmedAt && <p className="rounded-xl border border-black/10 dark:border-white/10 p-5">These sections open after attendance is confirmed for this ticket.</p>}
         {tab===1 && pass.confirmedAt && <><h3 className="text-xl font-bold">Your event timeline</h3>
           {activities.filter(([key])=>!pass.dismissed.includes(key)).map(([key,title,desc,Icon])=><article key={key} className="rounded-2xl border border-black/10 dark:border-white/10 p-4 space-y-3">
             <h4 className="font-semibold"><Icon className="inline h-5 w-5 mr-2 text-blue-500"/>{title}</h4><p className="text-sm opacity-75">{desc}</p>

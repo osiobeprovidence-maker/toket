@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { ArrowLeft, Check, CheckCheck, Eye, ImagePlus, Menu, MessageCircle, Plus, Search, Send, Settings2, UsersRound, UserRoundPlus, X, CalendarDays } from 'lucide-react';
-import { NotificationButton } from './WalletHeaderActions';
+import { ArrowLeft, Check, CheckCheck, Eye, ImagePlus, MessageCircle, Plus, Search, Send, UsersRound, UserRoundPlus, X, CalendarDays } from 'lucide-react';
 import { CircleConversation } from './CirclesPage';
 
 const ref = (name: string) => makeFunctionReference(name) as any;
@@ -13,7 +12,7 @@ type ConversationEntry = { id: string; kind: 'direct' | 'event' | 'group'; title
 type ChatMessage = { _id: string; sender: string; mine: boolean; text: string; mediaType?: 'image' | 'video'; mediaUrl?: string | null; createdAt: number; read?: boolean };
 type Status = { _id: string; owner: string; mine: boolean; ownerName: string; avatarUrl?: string | null; text: string; mediaType?: 'image' | 'video'; mediaUrl?: string | null; background?: string; audience: 'connections' | 'selected' | 'exclude'; createdAt: number; expiresAt: number; viewed: boolean; viewCount?: number };
 
-export function ChatPage({ onOpenMenu, onOpenNotifications, onConversationStateChange }: { onOpenMenu: () => void; onOpenNotifications: () => void; onConversationStateChange?: (open: boolean) => void }) {
+export function ChatPage({ onConversationStateChange }: { onConversationStateChange?: (open: boolean) => void }) {
   const [search, setSearch] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
@@ -201,12 +200,9 @@ export function ChatPage({ onOpenMenu, onOpenNotifications, onConversationStateC
     <aside className={`relative flex h-full min-h-0 w-full flex-col border-r border-black/[.08] bg-white dark:border-white/[.08] dark:bg-[#0D0F13] md:w-[360px] md:shrink-0 lg:w-[400px] ${hasOpenConversation ? 'hidden md:flex' : ''}`}>
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-black/[.07] px-4 py-3 dark:border-white/[.07] sm:px-5">
         <div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight">Messages</h1></div>
-        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+        <div className="flex shrink-0 items-center gap-2">
           <IconButton label="Find People" onClick={() => { setNotice(''); setDiscoverySearch(''); setDiscoveryOpen(true); }}><UserRoundPlus/></IconButton>
           <IconButton label="Create group conversation" onClick={() => setGroupCreateOpen(true)}><UsersRound/></IconButton>
-          <NotificationButton compact onInbox={onOpenNotifications}/>
-          <IconButton label="Settings" onClick={() => setSettingsOpen(true)}><Settings2/></IconButton>
-          <IconButton label="Open navigation menu" onClick={onOpenMenu}><Menu/></IconButton>
         </div>
       </header>
       <div className="relative shrink-0 px-4 pt-3 sm:px-5"><Search className="pointer-events-none absolute left-7 top-1/2 h-4 w-4 -translate-y-1/2 opacity-50 sm:left-8"/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search messages & contacts..." aria-label="Search messages and contacts" className="min-h-10 w-full rounded-xl border border-black/10 bg-black/[.025] pl-9 pr-3 text-sm outline-none focus:border-blue-500 dark:border-white/10 dark:bg-white/[.03]"/></div>

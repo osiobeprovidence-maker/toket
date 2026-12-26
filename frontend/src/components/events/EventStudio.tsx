@@ -19,7 +19,7 @@ export function EventStudio() {
   const regenerate=useMutation(eventRef('eventExperience:regenerateWrapped'));
   const [selected,setSelected]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
   const [form,setForm]=useState({name:'',date:'',time:'',venue:'',zone:Intl.DateTimeFormat().resolvedOptions().timeZone,
-    organizer:'',guide:'',mapUrl:'',description:'',coverUrl:'',owner:'',ticketId:'',scanCode:'',announcement:'',endDate:'',endTime:'',status:'scheduled'});
+    organizer:'',guide:'',mapUrl:'',description:'',coverUrl:'',owner:'',ticketId:'',scanCode:'',announcement:'',endDate:'',endTime:'',checkInOpenDate:'',checkInOpenTime:'',checkInCloseDate:'',checkInCloseTime:'',status:'scheduled'});
   const change=(key:keyof typeof form,value:string)=>setForm(f=>({...f,[key]:value}));
   async function run(fn:()=>Promise<unknown>) {
     setBusy(true);setMessage('');
@@ -32,7 +32,9 @@ export function EventStudio() {
     const event=events?.find(e=>e._id===id);
     if(!event)return;
     const end=event.endAt?localParts(event.endAt,event.zone):null;
-    setForm(f=>({...f,date:event.date,time:event.time,zone:event.zone,endDate:end?.date||'',endTime:end?.time||'',status:event.status||'scheduled'}));
+    const open=event.checkInOpensAt?localParts(event.checkInOpensAt,event.zone):null;
+    const close=event.checkInClosesAt?localParts(event.checkInClosesAt,event.zone):null;
+    setForm(f=>({...f,date:event.date,time:event.time,zone:event.zone,endDate:end?.date||'',endTime:end?.time||'',checkInOpenDate:open?.date||'',checkInOpenTime:open?.time||'',checkInCloseDate:close?.date||'',checkInCloseTime:close?.time||'',status:event.status||'scheduled'}));
   }
   if(isLoading) return <main className="p-6">Checking access…</main>;
   if(!isAuthenticated) return <main className="p-6"><p>Sign in to manage events.</p><a href="/signin" className={btn}>Sign in</a></main>;
@@ -65,12 +67,21 @@ export function EventStudio() {
       <form className="space-y-3 rounded-2xl border border-black/15 dark:border-white/15 p-4" onSubmit={e=>{e.preventDefault();void run(async()=>{
         const endAt=eventInstant(form.endDate,form.endTime,form.zone);
         if(endAt===null)throw Error('Enter a valid event end date and time.');
-        await lifecycle({eventId:selected,date:form.date,time:form.time,zone:form.zone,endAt,status:form.status});
+        const startAt=eventInstant(form.date,form.time,form.zone);
+        if(startAt===null)throw Error('Enter a valid event start date and time.');
+        const checkInOpensAt=form.checkInOpenDate&&form.checkInOpenTime?eventInstant(form.checkInOpenDate,form.checkInOpenTime,form.zone):startAt-2*60*60*1000;
+        const checkInClosesAt=form.checkInCloseDate&&form.checkInCloseTime?eventInstant(form.checkInCloseDate,form.checkInCloseTime,form.zone):endAt;
+        if(checkInOpensAt===null||checkInClosesAt===null)throw Error('Enter valid check-in dates and times.');
+        await lifecycle({eventId:selected,date:form.date,time:form.time,zone:form.zone,endAt,checkInOpensAt,checkInClosesAt,status:form.status});
       })}}>
         <h2 className="text-xl font-bold">Event schedule</h2>
         <p className="text-sm opacity-70">Wrapped becomes available after the scheduled end. Schedule changes invalidate older recaps.</p>
         {field('date','Start date','date')}{field('time','Start time','time')}{field('zone','Venue time zone')}
         {field('endDate','End date','date')}{field('endTime','End time','time')}
+        <h3 className="pt-2 font-semibold">Check-in window</h3>
+        <p className="text-xs opacity-70">Defaults to opening two hours before the event and closing at the event end.</p>
+        {field('checkInOpenDate','Check-in opens (date)','date')}{field('checkInOpenTime','Check-in opens (time)','time')}
+        {field('checkInCloseDate','Check-in closes (date)','date')}{field('checkInCloseTime','Check-in closes (time)','time')}
         <label className="block text-sm">Event status<select className={input} value={form.status} onChange={e=>change('status',e.target.value)}><option value="scheduled">Scheduled</option><option value="cancelled">Cancelled</option></select></label>
         <button disabled={busy} className={btn}>Save schedule</button>
         <button type="button" disabled={busy} className="ml-2 rounded-xl border border-black/15 px-4 py-2 text-sm dark:border-white/15" onClick={()=>void run(()=>regenerate({eventId:selected}))}>Regenerate Wrapped</button>

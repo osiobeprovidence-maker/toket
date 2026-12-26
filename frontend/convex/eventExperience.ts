@@ -55,13 +55,15 @@ export const create = mutationGeneric({
   },
 });
 export const setLifecycle=mutationGeneric({
-  args:{eventId:v.id("experienceEvents"),date:v.string(),time:v.string(),zone:v.string(),endAt:v.number(),status:v.union(v.literal("scheduled"),v.literal("cancelled"))},
+  args:{eventId:v.id("experienceEvents"),date:v.string(),time:v.string(),zone:v.string(),endAt:v.number(),checkInOpensAt:v.optional(v.number()),checkInClosesAt:v.optional(v.number()),status:v.union(v.literal("scheduled"),v.literal("cancelled"))},
   handler:async(ctx,a)=>{
     const u=await identity(ctx),event=await organizer(ctx,a.eventId,u);
     const start=eventInstant(a.date,a.time,a.zone);
     if(start===null || !Number.isFinite(a.endAt) || a.endAt<=start) throw new Error("Set a valid end time after the event starts.");
-    if(event.date===a.date && event.time===a.time && event.zone===a.zone && event.endAt===a.endAt && (event.status||"scheduled")===a.status) return;
-    await ctx.db.patch(event._id,{date:a.date,time:a.time,zone:a.zone,endAt:a.endAt,status:a.status,wrappedRevision:(event.wrappedRevision||0)+1});
+    const opens=a.checkInOpensAt??start-2*60*60*1000,closes=a.checkInClosesAt??a.endAt;
+    if(!Number.isFinite(opens)||!Number.isFinite(closes)||opens>=closes||closes> a.endAt)throw new Error("Check-in must open before it closes and close by the event end.");
+    if(event.date===a.date && event.time===a.time && event.zone===a.zone && event.endAt===a.endAt && event.checkInOpensAt===opens && event.checkInClosesAt===closes && (event.status||"scheduled")===a.status) return;
+    await ctx.db.patch(event._id,{date:a.date,time:a.time,zone:a.zone,endAt:a.endAt,checkInOpensAt:opens,checkInClosesAt:closes,status:a.status,wrappedRevision:(event.wrappedRevision||0)+1});
   },
 });
 export const regenerateWrapped=mutationGeneric({args:{eventId:v.id("experienceEvents")},handler:async(ctx,{eventId})=>{
@@ -97,7 +99,7 @@ export const scan = mutationGeneric({
     if (!p || p.eventId!==a.eventId) throw new Error("Ticket not recognized for this event.");
     const t=await ctx.db.query("walletTickets").withIndex("by_owner_ticket",q=>q.eq("owner",p.owner).eq("ticketId",p.ticketId)).first();
     if (!t || t.deleted) throw new Error("Ticket was removed.");
-    if (!p.admitted) await ctx.db.patch(p._id,{admitted:true, admittedAt:Date.now()});
+    if (!p.admitted) await ctx.db.patch(p._id,{admitted:true, admittedAt:Date.now(),attendanceStatus:"confirmed",attendanceMethod:"ticket_scanner",verificationStatus:"venue_verified",attendanceConfirmedAt:Date.now()});
     return { admitted:true, alreadyAdmitted:p.admitted };
   },
 });
@@ -110,16 +112,55 @@ export const forTicket = queryGeneric({
     if (!ticket || ticket.deleted) return null;
     const event=await ctx.db.get(p.eventId);
     if (!event) return null;
-    return {pass:p,event};
+    const start=eventInstant(event.date,event.time,event.zone),now=Date.now();
+    const opens=event.checkInOpensAt??(start===null?0:start-2*60*60*1000);
+    const closes=event.checkInClosesAt??event.endAt??(start===null?0:start+12*60*60*1000);
+    const checkInEligible=start!==null && event.status!=="cancelled" && now>=opens && now<=closes;
+    return {pass:p,event,checkInEligible,checkInOpensAt:opens,checkInClosesAt:closes};
   },
+});
+export const confirmAttendance=mutationGeneric({
+  args:{ticketId:v.string()},
+  handler:async(ctx,{ticketId})=>{
+    const u=await identity(ctx);
+    const p=await ctx.db.query("eventPasses").withIndex("by_owner_ticket",q=>q.eq("owner",u.tokenIdentifier).eq("ticketId",ticketId)).first();
+    if(!p)throw new Error("This ticket is not linked to an event check-in.");
+    const ticket=await ctx.db.query("walletTickets").withIndex("by_owner_ticket",q=>q.eq("owner",u.tokenIdentifier).eq("ticketId",ticketId)).first();
+    const event=await ctx.db.get(p.eventId);
+    if(!ticket||ticket.deleted||ticket.details?.isSample||!event)throw new Error("This ticket is unavailable.");
+    if(event.status==="cancelled")throw new Error("This event was cancelled.");
+    const start=eventInstant(event.date,event.time,event.zone),now=Date.now();
+    const opens=event.checkInOpensAt??(start===null?Infinity:start-2*60*60*1000);
+    const closes=event.checkInClosesAt??event.endAt??(start===null?0:start+12*60*60*1000);
+    if(start===null||now<opens||now>closes)throw new Error("Check-in is not open for this event.");
+    if(p.attendanceStatus==="confirmed"||p.confirmedAt)return {alreadyConfirmed:true,verificationStatus:p.verificationStatus||(p.admitted?"venue_verified":"user_confirmed")};
+    await ctx.db.patch(p._id,{attendanceStatus:"confirmed",attendanceMethod:"user_confirmed",verificationStatus:"user_confirmed",attendanceConfirmedAt:now,confirmedAt:now,shared:false,visible:false});
+    return {alreadyConfirmed:false,verificationStatus:"user_confirmed"};
+  }
+});
+export const startPlay=mutationGeneric({
+  args:{ticketId:v.string(),mode:v.union(v.literal("solo"),v.literal("friends"))},
+  handler:async(ctx,{ticketId,mode})=>{
+    const u=await identity(ctx);
+    const p=await ctx.db.query("eventPasses").withIndex("by_owner_ticket",q=>q.eq("owner",u.tokenIdentifier).eq("ticketId",ticketId)).first();
+    if(!p)throw new Error("This ticket is not linked to an event experience.");
+    const ticket=await ctx.db.query("walletTickets").withIndex("by_owner_ticket",q=>q.eq("owner",u.tokenIdentifier).eq("ticketId",ticketId)).first();
+    const event=await ctx.db.get(p.eventId);
+    if(!ticket||ticket.deleted||ticket.details?.isSample||!event)throw new Error("This ticket is unavailable.");
+    if(!p.confirmedAt||(p.attendanceStatus!=="confirmed"&&!p.admitted))throw new Error("Confirm your attendance before starting Play.");
+    if(event.status==="cancelled"||(event.endAt&&Date.now()>=event.endAt))throw new Error("This event has ended or was cancelled.");
+    if(!p.playStartedAt)await ctx.db.patch(p._id,{playStartedAt:Date.now(),playMode:mode});
+    else if(p.playMode!==mode)await ctx.db.patch(p._id,{playMode:mode});
+    return {eventId:event._id};
+  }
 });
 export const confirm = mutationGeneric({
   args:{ eventId:v.id("experienceEvents"), publish:v.boolean(), visible:v.boolean() },
   handler:async(ctx,a)=>{
     const u=await identity(ctx); const p=await access(ctx,a.eventId,u.tokenIdentifier);
-    if (!p.admitted) throw new Error("An organizer must scan your ticket first.");
+    if (!p.admitted && p.attendanceStatus!=="confirmed") throw new Error("Check in before confirming your event experience.");
     if (p.confirmedAt) return;
-    await ctx.db.patch(p._id,{confirmedAt:Date.now(),shared:a.publish,visible:a.visible});
+    await ctx.db.patch(p._id,{confirmedAt:Date.now(),attendanceStatus:"confirmed",attendanceMethod:p.admitted?"venue_qr":"user_confirmed",verificationStatus:p.admitted?"venue_verified":"user_confirmed",attendanceConfirmedAt:p.attendanceConfirmedAt||Date.now(),shared:a.publish,visible:a.visible});
     if (a.publish) {
       const prof=await profile(ctx,u.tokenIdentifier);
       const post=await ctx.db.insert("eventPosts",{eventId:a.eventId,owner:u.tokenIdentifier,author:prof?.name || String(u.name || "Tocket user"),kind:"admission",caption:"",createdAt:Date.now()});
