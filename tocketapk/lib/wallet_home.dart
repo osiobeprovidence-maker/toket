@@ -298,6 +298,12 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
                 (t['ticketHolder'] ?? '').toString(),
               ),
               detailLine(Icons.tag, (t['bookingReference'] ?? '').toString()),
+              const SizedBox(height: 10),
+              TicketAttendanceAction(
+                backend: api,
+                ticket: t,
+                use24: widget.use24,
+              ),
               if (t['originalFile']?['storageId'] != null)
                 TextButton.icon(
                   onPressed: () => showFile(t),
@@ -1146,14 +1152,24 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
             if (value == 'logout') {
               unawaited(logout());
             } else {
-              setState(() => tab = value == 'history' ? 5 : value == 'admin' ? 6 : 4);
+              setState(
+                () => tab = value == 'history'
+                    ? 5
+                    : value == 'admin'
+                    ? 6
+                    : 4,
+              );
             }
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'profile', child: Text('View profile')),
             const PopupMenuItem(value: 'settings', child: Text('Settings')),
-            const PopupMenuItem(value: 'history', child: Text('Activity history')),
-            if (admin) const PopupMenuItem(value: 'admin', child: Text('Super admin')),
+            const PopupMenuItem(
+              value: 'history',
+              child: Text('Activity history'),
+            ),
+            if (admin)
+              const PopupMenuItem(value: 'admin', child: Text('Super admin')),
             const PopupMenuDivider(),
             const PopupMenuItem(value: 'logout', child: Text('Log out')),
           ],
@@ -1199,8 +1215,14 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
             selectedIndex: tab,
             onDestinationSelected: (i) => setState(() => tab = i),
             destinations: const [
-              NavigationDestination(icon: Icon(Icons.forum_outlined), label: 'Chat'),
-              NavigationDestination(icon: Icon(Icons.confirmation_number_outlined), label: 'Tickets'),
+              NavigationDestination(
+                icon: Icon(Icons.forum_outlined),
+                label: 'Chat',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.confirmation_number_outlined),
+                label: 'Tickets',
+              ),
               NavigationDestination(
                 icon: Icon(Icons.sports_esports_outlined),
                 label: 'Play',
@@ -1214,5 +1236,300 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
             label: const Text('Add ticket'),
           )
         : null,
+  );
+}
+
+class TicketAttendanceAction extends StatefulWidget {
+  final Backend backend;
+  final Map<String, dynamic> ticket;
+  final bool use24;
+  const TicketAttendanceAction({
+    super.key,
+    required this.backend,
+    required this.ticket,
+    required this.use24,
+  });
+
+  @override
+  State<TicketAttendanceAction> createState() => _TicketAttendanceActionState();
+}
+
+class _TicketAttendanceActionState extends State<TicketAttendanceAction> {
+  late Future<Map<String, dynamic>?> linked;
+  bool busy = false;
+  Backend get api => widget.backend;
+
+  @override
+  void initState() {
+    super.initState();
+    linked = load();
+  }
+
+  Future<Map<String, dynamic>?> load() async {
+    final value = await api.call('eventExperience:forTicket', {
+      'ticketId': widget.ticket['id'].toString(),
+    });
+    return value is Map ? Map<String, dynamic>.from(value) : null;
+  }
+
+  Future<void> checkIn(Map<String, dynamic> data) async {
+    final event = Map<String, dynamic>.from(data['event'] as Map);
+    final pass = Map<String, dynamic>.from(data['pass'] as Map);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Confirm attendance'),
+        content: Text(
+          'Are you at ${event['name']} and ready to check in?\n\n'
+          '${event['venue']} · ${prettyDate(event['date'])} · ${prettyTime(event['time'], widget.use24)}\n'
+          '${widget.ticket['ticketType']} · ${widget.ticket['bookingReference']}\n\n'
+          'This records your confirmation. It will not mark this ticket as venue verified.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Confirm Attendance'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => busy = true);
+    try {
+      if (pass['admitted'] == true && pass['confirmedAt'] == null) {
+        await api.call('eventExperience:confirm', {
+          'eventId': event['_id'],
+          'publish': false,
+          'visible': false,
+        }, mutation: true);
+      } else {
+        await api.call('eventExperience:confirmAttendance', {
+          'ticketId': widget.ticket['id'].toString(),
+        }, mutation: true);
+      }
+      if (!mounted) return;
+      setState(() => linked = load());
+      await showSuccess(event, pass['admitted'] == true);
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e))));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> showSuccess(
+    Map<String, dynamic> event,
+    bool venueVerified,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if ((event['coverUrl'] ?? '').toString().startsWith('https://'))
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Image.network(
+                    event['coverUrl'].toString(),
+                    height: 150,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              const SizedBox(height: 14),
+              Text(
+                venueVerified
+                    ? 'VENUE VERIFIED'
+                    : 'ATTENDANCE CONFIRMED · USER CONFIRMED',
+                style: const TextStyle(
+                  color: blue,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'YOU’RE IN!',
+                style: Theme.of(sheet).textTheme.headlineMedium
+                    ?.copyWith(fontWeight: FontWeight.w900),
+              ),
+              Text('Welcome to ${event['name']}. Your experience starts now.'),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheet);
+                    unawaited(chooseModeAndStart(event));
+                  },
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Start Playing'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> chooseModeAndStart(Map<String, dynamic> event) async {
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'How do you want to experience this event?',
+                style: Theme.of(sheet).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold),
+              ),
+              ListTile(
+                leading: const Icon(Icons.person_outline, color: blue),
+                title: const Text('Play solo'),
+                subtitle: const Text('Make your own experience.'),
+                onTap: () => Navigator.pop(sheet, 'solo'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.groups_outlined, color: blue),
+                title: const Text('Play with friends'),
+                subtitle: const Text('Bring your people into the experience.'),
+                onTap: () => Navigator.pop(sheet, 'friends'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (mode == null || !mounted) return;
+    setState(() => busy = true);
+    try {
+      await api.call('eventExperience:startPlay', {
+        'ticketId': widget.ticket['id'].toString(),
+        'mode': mode,
+      }, mutation: true);
+      final group = await api.call('sharedExperience:create', {
+        'eventId': event['_id'],
+      }, mutation: true);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              PlayBoard(backend: api, group: group as String, mode: mode),
+        ),
+      );
+      setState(() => linked = load());
+    } catch (e) {
+      if (mounted)
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e))));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>?>(
+    future: linked,
+    builder: (context, snapshot) {
+      final data = snapshot.data;
+      if (data == null) return const SizedBox.shrink();
+      final pass = Map<String, dynamic>.from(data['pass'] as Map);
+      final event = Map<String, dynamic>.from(data['event'] as Map);
+      if (event['status'] == 'cancelled') {
+        return const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('This event was cancelled. Check-in is unavailable.')));
+      }
+      final confirmedAt = pass['confirmedAt'];
+      final canCheckIn = data['checkInEligible'] == true;
+      final windowClose = data['checkInClosesAt'] is num
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (data['checkInClosesAt'] as num).toInt(),
+            )
+          : null;
+      final isVenueVerified =
+          pass['verificationStatus'] == 'venue_verified' ||
+          pass['admitted'] == true;
+      if (confirmedAt != null) {
+        return Card(
+          color: Colors.green.withValues(alpha: .08),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              isVenueVerified
+                  ? 'Attendance confirmed · Venue verified'
+                  : 'Attendance confirmed · User confirmed',
+            ),
+          ),
+        );
+      }
+      if (pass['admitted'] == true) {
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Your ticket was verified by event staff.'),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: busy ? null : () => checkIn(data),
+                  child: Text(busy ? 'Confirming…' : 'Confirm attendance'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      if (!canCheckIn)
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              windowClose != null && DateTime.now().isAfter(windowClose)
+                  ? 'The check-in window has closed.'
+                  : 'Your event is coming up. Check in when you arrive to unlock Play.',
+              style: TextStyle(color: mutedColor(context)),
+            ),
+          ),
+        );
+      return Card(
+        color: blue.withValues(alpha: .07),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Have you arrived at the event? Check in to unlock your Tocket Play experience.',
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: busy ? null : () => checkIn(data),
+                icon: const Icon(Icons.location_on_outlined),
+                label: Text(busy ? 'Checking in…' : 'I’m Here'),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }

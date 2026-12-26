@@ -30,17 +30,60 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
   Future<List<dynamic>> load() async => asList(
     asMap(await widget.backend.call('activityCentre:centre', {}))['events'],
   );
-  Future<void> open(dynamic event) async {
+  Future<String?> chooseMode() => showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'How do you want to experience this event?',
+              style: Theme.of(sheet).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.person_outline, color: blue),
+              title: const Text('Play solo'),
+              subtitle: const Text('Make your own experience.'),
+              onTap: () => Navigator.pop(sheet, 'solo'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.groups_outlined, color: blue),
+              title: const Text('Play with friends'),
+              subtitle: const Text('Bring your people into the experience.'),
+              onTap: () => Navigator.pop(sheet, 'friends'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> open(dynamic event, {String? mode}) async {
+    final selectedMode = mode ?? await chooseMode();
+    if (selectedMode == null || !mounted) return;
     setState(() => busy = true);
     try {
+      await widget.backend.call('eventExperience:startPlay', {
+        'ticketId': event['ticketId'],
+        'mode': selectedMode,
+      }, mutation: true);
       final id = await widget.backend.call('sharedExperience:create', {
         'eventId': event['eventId'],
       }, mutation: true);
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              PlayBoard(backend: widget.backend, group: id as String),
+          builder: (_) => PlayBoard(
+            backend: widget.backend,
+            group: id as String,
+            mode: selectedMode,
+          ),
         ),
       );
     } catch (e) {
@@ -70,7 +113,143 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
               child: const Text('Retry loading Play'),
             ),
           );
-        final rows = snap.data ?? [];
+        final seen = <String>{};
+        final rows = (snap.data ?? [])
+            .where((row) => seen.add((row['ticketId'] ?? '').toString()))
+            .toList();
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final upcoming = rows.where((e) => e['confirmedAt'] == null).toList();
+        final active = rows
+            .where(
+              (e) =>
+                  e['confirmedAt'] != null &&
+                  (e['endAt'] is! num || (e['endAt'] as num).toInt() > now) &&
+                  e['playStartedAt'] == null,
+            )
+            .toList();
+        final inProgress = rows
+            .where(
+              (e) =>
+                  e['confirmedAt'] != null &&
+                  (e['endAt'] is! num || (e['endAt'] as num).toInt() > now) &&
+                  e['playStartedAt'] != null,
+            )
+            .toList();
+        final completed = rows
+            .where(
+              (e) =>
+                  e['confirmedAt'] != null &&
+                  e['endAt'] is num &&
+                  (e['endAt'] as num).toInt() <= now,
+            )
+            .toList();
+        Widget eventCard(dynamic event, String state) {
+          final date =
+              prettyDate(event['date']) +
+              (event['time'] == null
+                  ? ''
+                  : ' · ' + prettyTime(event['time'], false));
+          final ticketWasScanned =
+              event['attendanceStatus'] == 'confirmed' &&
+              event['confirmedAt'] == null;
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.confirmation_number_outlined,
+                        color: blue,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              event['name'] ?? 'Event',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              date,
+                              style: TextStyle(color: mutedColor(context)),
+                            ),
+                            Text(
+                              (event['venue'] ?? '').toString(),
+                              style: TextStyle(color: mutedColor(context)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Chip(
+                        label: Text(state),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                  if (state == 'Upcoming') ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      ticketWasScanned
+                          ? 'Your ticket was venue verified. Finish confirmation in Ticket details to unlock Play.'
+                          : 'Your event is coming up. Check in when you arrive to unlock Play.',
+                      style: TextStyle(color: mutedColor(context)),
+                    ),
+                  ],
+                  if (state == 'Ready to play') ...[
+                    const SizedBox(height: 10),
+                    const Text('You’re checked in. Your experience is ready.'),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: busy ? null : () => open(event),
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('Start Playing'),
+                    ),
+                  ],
+                  if (state == 'In progress') ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Your checklist and moments are saved.',
+                      style: TextStyle(color: mutedColor(context)),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () => open(
+                              event,
+                              mode: event['playMode'] == 'friends'
+                                  ? 'friends'
+                                  : 'solo',
+                            ),
+                      icon: const Icon(Icons.play_arrow),
+                      label: const Text('Continue Playing'),
+                    ),
+                  ],
+                  if (state == 'Completed') ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'The event has ended. Your Tocket Wrapped will appear here when ready.',
+                      style: TextStyle(color: mutedColor(context)),
+                    ),
+                    WrappedTicket(
+                      backend: widget.backend,
+                      ticketId: event['ticketId'].toString(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        }
+
         return ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
@@ -82,39 +261,54 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Choose an event to complete challenges and capture moments.',
+              'A ticket gets you ready. Check in at the event to unlock your experience.',
               style: TextStyle(color: mutedColor(context)),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'Your events',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
             if (rows.isEmpty)
               const Card(
                 child: Padding(
                   padding: EdgeInsets.all(20),
-                  child: Text('Linked event tickets will appear here.'),
+                  child: Text(
+                    'Linked event tickets will appear here. Attendance check-in unlocks Play when the event window opens.',
+                  ),
                 ),
               ),
-            for (final e in rows)
-              Card(
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.sports_esports_outlined,
-                    color: blue,
-                  ),
-                  title: Text(e['name'] ?? 'Event'),
-                  subtitle: Text(
-                    prettyDate(e['date']) +
-                        ' · ' +
-                        (e['venue'] ?? '').toString(),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: busy ? null : () => open(e),
-                ),
+            if (upcoming.isNotEmpty) ...[
+              const Text(
+                'Upcoming events',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
+              const SizedBox(height: 8),
+              for (final e in upcoming) eventCard(e, 'Upcoming'),
+            ],
+            if (active.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Ready to play',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              for (final e in active) eventCard(e, 'Ready to play'),
+            ],
+            if (inProgress.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'In progress',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              for (final e in inProgress) eventCard(e, 'In progress'),
+            ],
+            if (completed.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Completed',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              for (final e in completed) eventCard(e, 'Completed'),
+            ],
           ],
         );
       },
@@ -125,7 +319,13 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
 class PlayBoard extends StatefulWidget {
   final Backend backend;
   final String group;
-  const PlayBoard({super.key, required this.backend, required this.group});
+  final String mode;
+  const PlayBoard({
+    super.key,
+    required this.backend,
+    required this.group,
+    this.mode = 'friends',
+  });
   @override
   State<PlayBoard> createState() => _PlayBoardState();
 }
@@ -304,7 +504,7 @@ class _PlayBoardState extends State<PlayBoard> {
               padding: const EdgeInsets.all(18),
               children: [
                 Text(
-                  'Play with friends',
+                  widget.mode == 'solo' ? 'Play solo' : 'Play with friends',
                   style: Theme.of(context).textTheme.headlineSmall
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
@@ -315,11 +515,12 @@ class _PlayBoardState extends State<PlayBoard> {
                 Wrap(
                   spacing: 8,
                   children: [
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : invite,
-                      icon: const Icon(Icons.person_add_outlined),
-                      label: const Text('Invite friends'),
-                    ),
+                    if (widget.mode == 'friends')
+                      OutlinedButton.icon(
+                        onPressed: busy ? null : invite,
+                        icon: const Icon(Icons.person_add_outlined),
+                        label: const Text('Invite friends'),
+                      ),
                     if (d['admitted'] == true && d['confirmed'] != true)
                       FilledButton(
                         onPressed: busy

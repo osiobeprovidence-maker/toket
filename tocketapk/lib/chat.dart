@@ -915,11 +915,6 @@ class _ChatPageState extends State<ChatPage> {
                 tooltip: 'Create group',
                 icon: const Icon(Icons.group_add_outlined),
               ),
-              IconButton(
-                onPressed: messagingSettings,
-                tooltip: 'Messaging settings',
-                icon: const Icon(Icons.settings_outlined),
-              ),
             ],
           ),
           TextField(
