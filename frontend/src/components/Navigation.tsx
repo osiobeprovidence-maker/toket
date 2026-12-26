@@ -11,6 +11,7 @@ interface NavigationProps {
   profile: UserProfile;
   upcomingCount: number;
   drawerOpen?: boolean;
+  hideMobileNavigation?: boolean;
   onCloseDrawer?: () => void;
 }
 
@@ -22,6 +23,7 @@ export function Navigation({
   profile,
   upcomingCount,
   drawerOpen = false,
+  hideMobileNavigation = false,
   onCloseDrawer = () => {},
 }: NavigationProps) {
   const conversations = useQuery(makeFunctionReference<'query'>('chats:list'), {}) as { unread: number }[] | undefined;
@@ -79,7 +81,7 @@ export function Navigation({
         </div>
       </aside>
 
-      <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0F1116]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+      <nav aria-label="Mobile navigation" className={`${hideMobileNavigation ? 'hidden' : ''} md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-black/[0.08] dark:border-white/[0.08] bg-white/95 dark:bg-[#0F1116]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md`}>
         <div className="grid grid-cols-3 h-14 max-w-lg mx-auto">
           {navItems.map((item) => {
             const Icon = item.icon;

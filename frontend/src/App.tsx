@@ -125,6 +125,7 @@ export default function App() {
   const [displayPreferences, setDisplayPreferences] = useState<DisplayPreferences>(() => loadDisplayPreferences());
   const [activeSection, setActiveSection] = useState<NavSection>(() => sectionFromPath(window.location.pathname));
   const [navDrawerOpen, setNavDrawerOpen] = useState(false);
+  const [chatConversationOpen, setChatConversationOpen] = useState(false);
   const [signInPrefillEmail, setSignInPrefillEmail] = useState('');
 
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -357,7 +358,7 @@ export default function App() {
 
   const handleWalletNav = (section: NavSection) => {
     setActiveSection(section);
-    if (section === NavSection.Chat) navigateTo('/chat');
+    if (section === NavSection.Chat) { setChatConversationOpen(false); navigateTo('/chat'); }
     else if (section === NavSection.Profile) navigateTo('/profile');
     else if (section === NavSection.Play) navigateTo('/wallet/play');
     else if (section === NavSection.Circles) navigateTo('/circles');
@@ -455,6 +456,7 @@ export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   const effectiveSection = route === 'activity' ? NavSection.Inbox : (path === '/wallet/inbox' || path === '/history') ? NavSection.Inbox : path === '/circles' ? NavSection.Chat : (route === 'profile' || route === 'settings') ? activeSection : activeSection;
   const isChatPage = effectiveSection === NavSection.Chat && path !== '/circles';
+  const isMobileChatConversation = isChatPage && chatConversationOpen;
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#FAFAFA] dark:bg-[#0A0B0E] text-[#0A0A0B] dark:text-[#F5F6F8] flex flex-col md:flex-row">
@@ -467,10 +469,11 @@ export default function App() {
         profile={profile}
         upcomingCount={upcomingCount}
         drawerOpen={navDrawerOpen}
+        hideMobileNavigation={isMobileChatConversation}
         onCloseDrawer={() => setNavDrawerOpen(false)}
       />
 
-      <main className={isChatPage ? 'h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] min-w-0 flex-1 overflow-hidden p-0 md:h-dvh' : 'flex-1 min-w-0 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 md:px-10 md:py-10'}>
+      <main className={isChatPage ? (isMobileChatConversation ? 'h-dvh min-w-0 flex-1 overflow-hidden p-0' : 'h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] min-w-0 flex-1 overflow-hidden p-0 md:h-dvh') : 'flex-1 min-w-0 px-4 pt-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-8 sm:pt-8 md:px-10 md:py-10'}>
         <div className={isChatPage ? 'h-full min-h-0 w-full' : 'mx-auto max-w-5xl'}>
           {!isChatPage && <WalletHeaderActions profile={profile} onInbox={()=>handleWalletNav(NavSection.Inbox)} onProfile={()=>handleWalletNav(NavSection.Profile)} onSettings={section=>{navigateTo('/settings');if(section)window.location.hash=section;}} onLogout={()=>setIsLogoutDialogOpen(true)}/>}
           {syncError && <div role="alert" className="mb-4 rounded-xl bg-amber-100 p-4 text-sm text-amber-900">
@@ -490,7 +493,7 @@ export default function App() {
 
           {effectiveSection === NavSection.Inbox && <NotificationInbox onOpenTicket={id=>{const ticket=tickets.find(t=>t.id===id);if(!ticket)return false;handleOpenTicketDetails(ticket);return true;}} />}
           {effectiveSection === NavSection.Chat && path === '/circles' && <CirclesPage/>}
-            {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenMenu={() => setNavDrawerOpen(true)} onOpenNotifications={() => handleWalletNav(NavSection.Inbox)} onOpenCircle={id=>{navigateTo('/circles');if(id==='create')window.history.replaceState({},'','/circles?create=1');else if(id)window.history.replaceState({},'',`/circles?open=${encodeURIComponent(id)}`);}}/>}
+            {effectiveSection === NavSection.Chat && path !== '/circles' && <ChatPage onOpenMenu={() => setNavDrawerOpen(true)} onOpenNotifications={() => handleWalletNav(NavSection.Inbox)} onConversationStateChange={setChatConversationOpen}/>}
           {effectiveSection === NavSection.Play && <TicketsPlay/>}
           {effectiveSection === NavSection.Profile && (
             <ProfileView

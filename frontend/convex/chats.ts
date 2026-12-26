@@ -229,6 +229,8 @@ export const list = query({
         otherOwner: other,
         otherName: otherProfile?.name || "Tocket member",
         preview: last?.mediaType ? `Shared a ${last.mediaType}` : last?.text || "Start a conversation",
+        lastMine: last?.sender === user.tokenIdentifier,
+        lastRead: !!last?.readBy?.some((owner: string) => owner !== user.tokenIdentifier),
         updatedAt: last?.createdAt || conversation.updatedAt,
         unread,
       });
