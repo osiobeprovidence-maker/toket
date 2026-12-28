@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { CalendarDays, Check, Compass, Image, MapPin, Music, Play, Share2, Sparkles, Users, X } from 'lucide-react';
+import { CalendarDays, Check, Compass, Image, MapPin, Music, Share2, Sparkles, Users, X } from 'lucide-react';
 import { auth } from '../../firebase/config';
 import type { Ticket } from '../../types/ticket';
 import { WrappedEntry } from './TocketWrapped';
@@ -57,7 +57,7 @@ export function EventExperienceEntry({ticket}:{ticket:Ticket}) {
     {linked?.pass.attendanceStatus==='confirmed'&&<p className="rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><Check className="inline mr-2 h-4 w-4"/>Attendance confirmed · {linked.pass.verificationStatus==='venue_verified'?'Venue verified':'User confirmed'}</p>}
     {linked?.pass.confirmedAt&&<a className={button+' inline-block'} href={'/wallet/play?ticket='+encodeURIComponent(ticket.id)}>Open Play →</a>}
     {linked&&!canCheckIn&&!linked.pass.attendanceStatus&&<p className="text-sm opacity-70">Your event is coming up. Check in when you arrive to unlock Play.</p>}
-    {linked ? <button className={button} onClick={()=>setOpen(true)}><Sparkles className="inline h-4 w-4 mr-2"/>Event experience</button> :
+    {linked ? <button className={button} onClick={()=>setOpen(true)}>Event experience</button> :
       linked===null && <p className="text-xs opacity-70">An organizer can link this ticket to an event experience.</p>}
     {linked && <WrappedEntry ticket={ticket}/>}
     {open && linked && createPortal(<Experience linked={linked} ticket={ticket} close={()=>setOpen(false)}/>,document.body)}
@@ -67,7 +67,7 @@ export function EventExperienceEntry({ticket}:{ticket:Ticket}) {
           {(linked.event.coverUrl||ticket.coverImageUrl)&&<img src={linked.event.coverUrl||ticket.coverImageUrl} alt="" className="h-36 w-full rounded-2xl object-cover"/>}
           <p className="text-xs font-bold uppercase tracking-widest text-emerald-600">Attendance confirmed · User confirmed</p>
           <h2 className="text-3xl font-extrabold">YOU’RE IN!</h2><p className="text-sm opacity-75">Welcome to {linked.event.name}. Your experience starts now.</p>
-          {!chooseMode?<button disabled={busy} className={button+' w-full'} onClick={()=>setChooseMode(true)}><Play className="mr-2 inline h-4 w-4"/>Start Playing</button>:<>
+          {!chooseMode?<button disabled={busy} className={button+' w-full'} onClick={()=>setChooseMode(true)}>Start Playing</button>:<>
             <h3 className="pt-2 text-sm font-bold">HOW DO YOU WANT TO EXPERIENCE THIS EVENT?</h3>
             <button disabled={busy} className={button+' w-full text-left'} onClick={()=>void play('solo')}><span className="block">PLAY SOLO</span><span className="mt-1 block text-xs font-normal text-white/80">Make your own experience.</span></button>
             <button disabled={busy} className={secondary+' w-full text-left'} onClick={()=>void play('friends')}><span className="block">PLAY WITH FRIENDS</span><span className="mt-1 block text-xs opacity-70">Bring your people into the experience.</span></button>

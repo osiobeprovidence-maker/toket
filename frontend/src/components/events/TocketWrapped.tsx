@@ -2,7 +2,7 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { ChevronLeft, ChevronRight, Download, Heart, RotateCcw, Share2, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react';
 import { auth } from '../../firebase/config';
 import type { Ticket } from '../../types/ticket';
 
@@ -133,12 +133,12 @@ export function StoryDialog({story,ticketId,close}:{story:Story;ticketId:string;
           <button onClick={()=>setMemoryIndex(i=>(i+story.memories.length-1)%story.memories.length)} aria-label="Previous memory"><ChevronLeft/></button>
           <span className="text-sm">{memoryIndex+1} / {story.memories.length}</span>
           <button onClick={()=>setMemoryIndex(i=>(i+1)%story.memories.length)} aria-label="Next memory"><ChevronRight/></button>
-          <button className="inline-flex items-center gap-1 rounded-full bg-black/20 px-3 py-2 text-sm" onClick={()=>void highlight({ticketId,key:story.memories[memoryIndex].key}).then(()=>setMessage('Highlight saved.')).catch(()=>setMessage('Could not save highlight.'))}><Heart className="h-4 w-4"/>Set favourite</button>
+          <button className="inline-flex items-center gap-1 rounded-full bg-black/20 px-3 py-2 text-sm" onClick={()=>void highlight({ticketId,key:story.memories[memoryIndex].key}).then(()=>setMessage('Highlight saved.')).catch(()=>setMessage('Could not save highlight.'))}>Set favourite</button>
         </div>}
       </div>
       <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8">
         <button disabled={index===0} onClick={()=>move(-1)} className="rounded-full bg-black/20 p-3 disabled:opacity-40" aria-label="Previous story"><ChevronLeft/></button>
-        <button onClick={()=>{setSharing('card');setInclude(false);setMessage('')}} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-bold text-[#251337]"><Share2 className="h-4 w-4"/>Share card</button>
+        <button onClick={()=>{setSharing('card');setInclude(false);setMessage('')}} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-bold text-[#251337]">Share card</button>
         {index<slides.length-1?<button onClick={()=>move(1)} className="rounded-full bg-black/20 p-3" aria-label="Next story"><ChevronRight/></button>:
           <button onClick={()=>setIndex(0)} className="rounded-full bg-black/20 p-3" aria-label="Replay Wrapped"><RotateCcw/></button>}
         <button onClick={()=>{setSharing('full');setMessage('')}} className="text-xs font-semibold underline">Share full recap</button>
@@ -152,7 +152,7 @@ export function StoryDialog({story,ticketId,close}:{story:Story;ticketId:string;
           {sharing==='card'&&slide.memory?.mime.startsWith('image/')&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={include} onChange={e=>setInclude(e.target.checked)}/>Include my image on this card</label>}
           {message&&<p role="status" className="mt-2 text-sm">{message}</p>}
           <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy} onClick={()=>void share()} className="rounded-xl bg-white px-4 py-2 font-semibold text-[#251337]">Share</button>
-            <button disabled={busy} onClick={()=>void share(true)} className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-4 py-2">{sharing==='card'&&<Download className="h-4 w-4"/>}{sharing==='card'?'Download':'Copy text'}</button>
+            <button disabled={busy} onClick={()=>void share(true)} className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-4 py-2">{sharing==='card'?'Download':'Copy text'}</button>
             <button onClick={()=>{setSharing(null);setMessage('')}} className="rounded-xl px-4 py-2">Close</button></div>
         </section>
       </div>}
@@ -172,7 +172,7 @@ function Entry({ticket}:{ticket:Ticket}) {
   if(story?.state==='processing')return <p role="status" className="text-sm opacity-75">Your Tocket Wrapped is being prepared.</p>;
   if(story?.state==='unscheduled')return <p className="text-xs opacity-65">Wrapped will be available once the organizer sets the event end time.</p>;
   if(story?.state!=='ready')return null;
-  return <><button onClick={()=>setOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-purple-700 px-4 py-3 text-sm font-bold text-white"><Sparkles className="h-4 w-4"/>Open Tocket Wrapped</button>
+  return <><button onClick={()=>setOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-purple-700 px-4 py-3 text-sm font-bold text-white">Open Tocket Wrapped</button>
     {open&&<StoryDialog story={story} ticketId={ticket.id} close={()=>setOpen(false)}/>}</>;
 }
 export function WrappedEntry({ticket}:{ticket:Ticket}) {return <Boundary><Entry ticket={ticket}/></Boundary>}

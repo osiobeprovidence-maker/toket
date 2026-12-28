@@ -1,6 +1,6 @@
 import { eventNotice } from "./eventNotice";
 import { mutation, query, internalMutation } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { makeChallenges } from "./challengeCatalog";
 import { localParts } from "./eventClock";
@@ -81,7 +81,7 @@ export const view=query({args:{id:v.id("sharedExperiences")},handler:async(ctx,{
     board:board.map(c=>({id:c._id,number:c.number,category:c.category,phase:c.phase,locked:!phaseAllowed(event,c.phase,pass,Date.now()),
       revealed:!!c.revealedAt,...(c.revealedAt?{prompt:c.prompt,method:c.method,revealedBy:c.revealedBy,revealedAt:c.revealedAt}:{})})),
     progress:progress.map(p=>({challengeId:p.challengeId,owner:p.owner,startedAt:p.startedAt,completedAt:p.completedAt,...(p.owner===u.tokenIdentifier?{response:p.response,mediaId:p.mediaId}:{})})),
-    media:media.filter(m=>!m.purpose&&(m.visibility==="group"||m.owner===u.tokenIdentifier)).map(m=>({id:m._id,storageId:m.storageId,owner:m.owner,visibility:m.visibility,caption:m.caption,mime:m.mime,challengeId:m.challengeId,createdAt:m.createdAt}))};
+    media:media.filter(m=>!m.purpose&&(m.visibility==="group"||m.owner===u.tokenIdentifier)).map(m=>({id:m._id,storageId:m.storageId,owner:m.owner,mine:m.owner===u.tokenIdentifier,visibility:m.visibility,caption:m.caption,mime:m.mime,challengeId:m.challengeId,createdAt:m.createdAt}))};
 }});
 export const invite=mutation({args:{id:v.optional(v.id("sharedExperiences")),target:v.optional(v.string()),token:v.string()},handler:async(ctx,a)=>{
   const u=await identity(ctx);
@@ -133,17 +133,17 @@ export const reveal=mutation({args:{id:v.id("sharedExperiences"),number:v.option
 }});
 export const progress=mutation({args:{id:v.id("sharedExperiences"),challengeId:v.id("experienceChallenges"),complete:v.boolean(),response:v.optional(v.string()),mediaId:v.optional(v.id("experienceMedia"))},handler:async(ctx,a)=>{
   const u=await identity(ctx);await member(ctx,a.id,u.tokenIdentifier);
-  const c=await ctx.db.get(a.challengeId);if(!c || c.experienceId!==a.id || !c.revealedAt)throw new Error("Challenge unavailable.");
+  const c=await ctx.db.get(a.challengeId);if(!c || c.experienceId!==a.id || !c.revealedAt)throw new ConvexError("Challenge unavailable.");
   const g=await ctx.db.get(a.id);const event=g&&await ctx.db.get(g.eventId);
-  if(!g||!event||!phaseAllowed(event,c.phase,await ticketPass(ctx,g.eventId,u.tokenIdentifier),Date.now()))throw new Error("This challenge is unavailable at this event stage.");
+  if(!g||!event||!phaseAllowed(event,c.phase,await ticketPass(ctx,g.eventId,u.tokenIdentifier),Date.now()))throw new ConvexError("This challenge is unavailable at this event stage.");
   const old=await ctx.db.query("challengeProgress").withIndex("by_pair",q=>q.eq("challengeId",a.challengeId).eq("owner",u.tokenIdentifier)).first();
   if(old?.completedAt)return;
   if(!a.complete){if(!old)await ctx.db.insert("challengeProgress",{experienceId:a.id,challengeId:a.challengeId,owner:u.tokenIdentifier,startedAt:Date.now()});return;}
   const response=a.response?.trim().slice(0,2000);
-  if(c.method==="text" && !response)throw new Error("Add a response.");
+  if(c.method==="text" && !response)throw new ConvexError("Add a response.");
   if(c.method==="photo"||c.method==="video"){
     const media=a.mediaId?await ctx.db.get(a.mediaId):null;
-    if(!media || media.experienceId!==a.id || media.owner!==u.tokenIdentifier || !media.mime.startsWith(c.method==="photo"?"image/":"video/"))throw new Error("Upload the required media first.");
+    if(!media || media.experienceId!==a.id || media.owner!==u.tokenIdentifier || !media.mime.startsWith(c.method==="photo"?"image/":"video/"))throw new ConvexError("Upload the required "+c.method+" first.");
   }
   const values={completedAt:Date.now(),...(response?{response}:{}),...(a.mediaId?{mediaId:a.mediaId}:{})};
   if(old)await ctx.db.patch(old._id,values);else await ctx.db.insert("challengeProgress",{experienceId:a.id,challengeId:a.challengeId,owner:u.tokenIdentifier,startedAt:Date.now(),...values});

@@ -1,7 +1,8 @@
 import { Component, useEffect, useRef, useState, type ReactNode, type FormEvent } from 'react';
 import { useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
-import { Camera, Check, ChevronLeft, Image, Lock, QrCode, ScanLine, Share2, Sparkles, Users, UserPlus, X } from 'lucide-react';
+import { ConvexError } from 'convex/values';
+import { Camera, Check, ChevronLeft, Image, Lock, QrCode, ScanLine, Users, UserPlus, X } from 'lucide-react';
 import { auth } from '../../firebase/config';
 import { loadTheme } from '../../services/walletStorage';
 import { invitationQr } from '../../services/invitationQr';
@@ -88,7 +89,7 @@ function InvitePanel({id,close}:{id?:string;close:()=>void}){
       {scan&&<Scanner onScan={scanned} onError={setMessage}/>}
       <form onSubmit={e=>{e.preventDefault();scanned(scanText)}} className="flex gap-2"><input className={input} value={scanText} onChange={e=>setScanText(e.target.value)} placeholder="Paste a Tocket invitation link"/><button className={outline}>Open</button></form>
       {[...(friends||[]),...matches].filter((f,i,a)=>a.findIndex(x=>x.owner===f.owner)===i).map(f=><div key={f.owner} className="flex justify-between items-center"><span>{f.name}</span><button disabled={busy} className={outline} onClick={()=>void invite(f.owner)}>Invite</button></div>)}
-      {!url?<button disabled={busy} className={btn} onClick={()=>void invite()}>Create invitation link and QR</button>:<div className="space-y-2"><Qr value={url}/><input readOnly value={url} className={input}/><button className={btn} onClick={()=>void share()}><Share2 className="inline w-4 h-4 mr-1"/>Share invitation</button></div>}
+      {!url?<button disabled={busy} className={btn} onClick={()=>void invite()}>Create invitation link and QR</button>:<div className="space-y-2"><Qr value={url}/><input readOnly value={url} className={input}/><button className={btn} onClick={()=>void share()}>Share invitation</button></div>}
       {message&&<p role="status" className="text-sm">{message}</p>}
     </section></div>;
 }
@@ -147,8 +148,9 @@ function SharedExperienceContent({id}:{id:string}){
   const [camera,setCamera]=useState(false);
   const [visibility,setVisibility]=useState<'private'|'group'>('private'),[label,setLabel]=useState(''),[mediaId,setMediaId]=useState('');
   const [collection,setCollection]=useState<'Board'|'Memories'|'Recap'>('Board');
-  async function run(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn()}catch(e){setError(e instanceof Error?e.message:'Something went wrong.')}finally{setBusy(false)}}
-  async function pick(number?:number){await run(async()=>{const challengeId=await reveal({id,...(number?{number}:{})});setSelected(challengeId);setResponse('');setMediaId('');setFile(null)})}
+  async function run(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn()}catch(e){setError(e instanceof ConvexError&&typeof e.data==='string'?e.data:e instanceof Error?e.message:'Something went wrong.')}finally{setBusy(false)}}
+  function selectChallenge(challengeId:string){setSelected(challengeId);setResponse('');setMediaId('');setFile(null);setError('');}
+  async function pick(number?:number){await run(async()=>{const challengeId=await reveal({id,...(number?{number}:{})});selectChallenge(challengeId);})}
   async function upload(challengeId?:string){
     if(!file)throw Error('Choose a photo or video.');
     if(file.size>20*1024*1024||!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(file.type))throw Error('Use a supported photo or video under 20 MB.');
@@ -161,6 +163,10 @@ function SharedExperienceContent({id}:{id:string}){
     setMediaId(result.mediaId);setFile(null);setLabel('');return result.mediaId as string;
   }
   const challenge=data?.board.find((c:any)=>c.id===selected);
+  const needsMedia=challenge?.method==='photo'||challenge?.method==='video';
+  const savedMedia=needsMedia?data?.media.filter((m:any)=>m.mine&&m.challengeId===challenge.id&&m.mime.startsWith(challenge.method==='photo'?'image/':'video/')).sort((a:any,b:any)=>b.createdAt-a.createdAt)[0]:undefined;
+  const completionMediaId=mediaId||savedMedia?.id;
+  const readyToComplete=!!challenge&&(!needsMedia||!!completionMediaId)&&(challenge.method!=='text'||!!response.trim());
   const records=challenge?data.progress.filter((p:any)=>p.challengeId===challenge.id):[];
   const completed=data?.progress.filter((p:any)=>p.completedAt)||[];
   const memberName=(owner:string)=>data?.members.find((m:any)=>m.owner===owner)?.name||'Member';
@@ -199,8 +205,8 @@ function SharedExperienceContent({id}:{id:string}){
         <div role="tablist" className="flex gap-2 rounded-xl bg-black/5 dark:bg-white/10 p-1">{(['Board','Memories','Recap'] as const).map(t=><button key={t} role="tab" aria-selected={collection===t} onClick={()=>setCollection(t)} className={'flex-1 rounded-lg px-3 py-2 text-sm font-semibold '+(collection===t?'bg-white dark:bg-[#242a36] shadow-sm':'opacity-70')}>{data.event.beta&&t==='Recap'?'Wrapped':t}</button>)}</div>
         {collection==='Board'&&<section className="space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-2"><div><h2 className="text-xl font-bold">Challenge board</h2><p className="text-sm opacity-70">{data.board.filter((c:any)=>c.revealed).length}/50 revealed · {completed.length} completions</p></div>
-            <button disabled={busy} className={btn} onClick={()=>void pick()}><Sparkles className="inline h-4 w-4 mr-1"/>Surprise me</button></div>
-          <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">{data.board.map((c:any)=><button key={c.id} disabled={busy||(!c.revealed&&c.locked)} onClick={()=>c.revealed?setSelected(c.id):void pick(c.number)}
+            <button disabled={busy} className={btn} onClick={()=>void pick()}>Surprise me</button></div>
+          <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">{data.board.map((c:any)=><button key={c.id} disabled={busy||(!c.revealed&&c.locked)} onClick={()=>c.revealed?selectChallenge(c.id):void pick(c.number)}
             aria-label={'Challenge '+c.number+(c.revealed?' revealed':c.locked?' locked':' hidden')}
             className={'aspect-square rounded-xl font-bold text-sm sm:text-base transition-transform hover:scale-105 disabled:opacity-40 '+(c.revealed?'bg-blue-600 text-white':'border border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300')}>
             {c.number}{data.progress.some((p:any)=>p.challengeId===c.id&&p.completedAt)&&<Check className="inline h-3 w-3"/>}</button>)}</div>
@@ -214,9 +220,11 @@ function SharedExperienceContent({id}:{id:string}){
               <input type="file" accept={challenge.method==='photo'?'image/jpeg,image/png,image/webp':'video/mp4,video/webm'} onChange={e=>setFile(e.target.files?.[0]||null)} className={input}/>
               {challenge.method==='photo'&&<button className={outline} onClick={()=>setCamera(true)}><Camera className="mr-2 inline h-4 w-4"/>Capture photo</button>}
               <label className="text-sm">Sharing <select value={visibility} onChange={e=>setVisibility(e.target.value as any)} className="ml-2 bg-transparent border rounded-lg p-2"><option value="private">Only me</option><option value="group">Group members</option></select></label>
-              <button disabled={busy||!file} className={outline} onClick={()=>void run(async()=>{await upload(challenge.id)})}>{mediaId?'Uploaded ✓':'Upload challenge media'}</button>
+              <button disabled={busy||!file} className={outline} onClick={()=>void run(async()=>{await upload(challenge.id)})}>{mediaId?'Uploaded':'Upload challenge media'}</button>
+              <p className="text-sm opacity-70" role="status">{completionMediaId?'Your uploaded media is ready.':'Upload a '+challenge.method+' before marking this challenge complete.'}</p>
             </div>}
-            <button disabled={busy} className={btn} onClick={()=>void run(async()=>{await progress({id,challengeId:challenge.id,complete:true,...(response?{response}:{}),...(mediaId?{mediaId}:{})});setSelected(null);setMediaId('');setResponse('')})}>Mark complete</button>
+            {challenge.method==='text'&&!response.trim()&&<p className="text-sm opacity-70">Add a response before marking this challenge complete.</p>}
+            <button disabled={busy||!readyToComplete} className={btn} onClick={()=>void run(async()=>{await progress({id,challengeId:challenge.id,complete:true,...(response?{response}:{}),...(completionMediaId?{mediaId:completionMediaId}:{})});setSelected(null);setMediaId('');setResponse('')})}>Mark complete</button>
           </div>}
         </section>}
         {collection==='Memories'&&<section className="space-y-4">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from 'convex/react';
-import { Camera, FileUp, Pencil, X } from 'lucide-react';
+import { Camera, X } from 'lucide-react';
 import { auth } from '../../firebase/config';
 import { extractTicket } from '../../services/ticketExtraction';
 import { eventRef } from './EventExperience';
@@ -99,8 +99,8 @@ export function PlayBeta(){
     <div><span className="rounded-full border border-black/10 px-2 py-0.5 text-xs font-semibold dark:border-white/15">BETA</span>
       <h2 className="mt-2 text-xl font-bold">Want to play before checking in?</h2>
       <p className="mt-1 text-sm opacity-70">Start an experience using your event details or import your ticket.</p></div>
-    <div className="flex flex-wrap gap-2"><button className={primary} onClick={()=>open('details')}><Pencil size={16} className="mr-2 inline"/>Enter event details</button>
-      <button className={secondary} onClick={()=>open('import')}><FileUp size={16} className="mr-2 inline"/>Import ticket</button></div>
+    <div className="flex flex-wrap gap-2"><button className={primary} onClick={()=>open('details')}>Enter event details</button>
+      <button className={secondary} onClick={()=>open('import')}>Import ticket</button></div>
     {!!rows?.length&&<div className="space-y-2 border-t border-black/10 pt-4 dark:border-white/10"><h3 className="font-semibold">Your Beta experiences</h3>
       {rows.map(r=><article key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/10 p-3 dark:border-white/10">
         <div><strong>{r.name}</strong><p className="text-xs opacity-70">{r.date} · {r.venue} · Unverified participation</p></div>

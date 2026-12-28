@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
-import { Play, Users, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { eventEnabled, eventRef } from './EventExperience';
 import { WrappedEntry } from './TocketWrapped';
 import { EventArtwork } from '../EventArtwork';
@@ -47,7 +47,7 @@ export function TicketsPlay({onOpenTicket}:{onOpenTicket:(id:string)=>void}) {
         </div>
         <div className="mt-auto space-y-2 border-t border-black/[0.06] pt-3 dark:border-white/[0.06]">
         {kind==='upcoming'&&<><p className="text-sm opacity-70">Check in at the event to unlock Play.</p><button className={outline} onClick={()=>onOpenTicket(event.ticketId)}>Open ticket →</button></>}
-        {kind==='active'&&<><p className="text-sm text-emerald-600">You’re checked in. Your experience is ready.</p><button className={button} onClick={()=>setChoice(event)}><Play className="mr-2 inline h-4 w-4"/>Start Playing</button></>}
+        {kind==='active'&&<><p className="text-sm text-emerald-600">You’re checked in. Your experience is ready.</p><button className={button} onClick={()=>setChoice(event)}>Start Playing</button></>}
         {kind==='progress'&&<><p className="text-sm opacity-70">Your checklist and event moments are saved.</p><button className={button} onClick={()=>setPlaying(event.ticketId)}>Continue Playing →</button></>}
         {kind==='completed'&&<><p className="text-sm opacity-70">This event has ended. Your saved experience and Tocket Wrapped are available here when ready.</p>{group&&<a className={outline+' inline-block'} href={'/experience/'+group.id}>Open completed experience →</a>}<WrappedEntry ticket={{id:event.ticketId} as any}/></>}
         {event.attendanceStatus==='confirmed'&&<p className="text-xs opacity-60"><Check className="mr-1 inline h-3.5 w-3.5"/>{event.verificationStatus==='venue_verified'?'Venue verified':'You confirmed attendance'}</p>}
@@ -79,6 +79,6 @@ export function TicketsPlay({onOpenTicket}:{onOpenTicket:(id:string)=>void}) {
       <button className={outline} onClick={()=>setPlaying(null)}>Close</button>
     </section></div>:null})()}
     {error&&<p role="alert" className="text-sm text-red-500">{error}</p>}
-    {choice&&<div role="dialog" aria-modal="true" aria-label="Choose how to play" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4"><section className="w-full max-w-lg space-y-3 rounded-t-3xl bg-white p-5 dark:bg-[#14171e] sm:rounded-3xl"><h2 className="text-xl font-bold">HOW DO YOU WANT TO EXPERIENCE THIS EVENT?</h2><p className="text-sm opacity-70">{choice.name}</p><button disabled={busy} className={button+' w-full text-left'} onClick={()=>void begin(choice,'solo')}><Play className="mr-2 inline h-4 w-4"/>PLAY SOLO<p className="ml-6 text-xs font-normal text-white/80">Make your own experience.</p></button><button disabled={busy} className={outline+' w-full text-left'} onClick={()=>void begin(choice,'friends')}><Users className="mr-2 inline h-4 w-4"/>PLAY WITH FRIENDS<p className="ml-6 text-xs font-normal opacity-70">Bring your people into the experience.</p></button><button disabled={busy} className="text-sm opacity-70" onClick={()=>setChoice(null)}>Cancel</button></section></div>}
+    {choice&&<div role="dialog" aria-modal="true" aria-label="Choose how to play" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4"><section className="w-full max-w-lg space-y-3 rounded-t-3xl bg-white p-5 dark:bg-[#14171e] sm:rounded-3xl"><h2 className="text-xl font-bold">HOW DO YOU WANT TO EXPERIENCE THIS EVENT?</h2><p className="text-sm opacity-70">{choice.name}</p><button disabled={busy} className={button+' w-full text-left'} onClick={()=>void begin(choice,'solo')}>PLAY SOLO<p className="ml-6 text-xs font-normal text-white/80">Make your own experience.</p></button><button disabled={busy} className={outline+' w-full text-left'} onClick={()=>void begin(choice,'friends')}>PLAY WITH FRIENDS<p className="ml-6 text-xs font-normal opacity-70">Bring your people into the experience.</p></button><button disabled={busy} className="text-sm opacity-70" onClick={()=>setChoice(null)}>Cancel</button></section></div>}
   </div>;
 }
