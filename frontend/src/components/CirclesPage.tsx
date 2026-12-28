@@ -7,7 +7,7 @@ import { makeFunctionReference } from 'convex/server';
 
 import { ArrowUpRight, Plus, UsersRound, X } from 'lucide-react';
 const ref=(n:string)=>makeFunctionReference(n) as any;
-type C={_id:string;name:string;description:string;type:'event'|'friends';eventId?:string;coordinationEnabled?:boolean;avatarUrl?:string|null;owner:string;role:string;discoverable:boolean;allowInvites:boolean;memberCount:number;sharingCount:number;event?:{name:string;date:string;venue:string}|null;meetingPoints:{_id:string;name:string;description:string;lat:number;lon:number;createdBy:string;expiresAt?:number}[]};
+type C={_id:string;name:string;description:string;createdAt:number;type:'event'|'friends';eventId?:string;coordinationEnabled?:boolean;avatarUrl?:string|null;owner:string;role:string;discoverable:boolean;allowInvites:boolean;memberCount:number;sharingCount:number;event?:{name:string;date:string;venue:string}|null;meetingPoints:{_id:string;name:string;description:string;lat:number;lon:number;createdBy:string;expiresAt?:number}[]};
 type Member={owner:string;name:string;role:string;isMe?:boolean;canShareLocation?:boolean;batteryPct?:number;location?:{lat:number;lon:number;updatedAt:number;expiresAt:number;live:boolean}|null;status:string;statusAt:number|null;resources:{_id:string;name:string;available:boolean}[]};
 type CircleLive={circle:C&{avatarUrl?:string|null};members:Member[];points:C['meetingPoints'];messages:{_id:string;owner:string;text:string;kind:string;createdAt:number;authorName:string;mediaType?:'image'|'video';mediaUrl?:string|null}[]};
 export function CirclesPage(){

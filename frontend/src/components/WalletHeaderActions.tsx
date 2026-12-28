@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { Bell, ChevronDown, LogOut, Settings, Shield, UserRound } from 'lucide-react';
 import type { UserProfile } from '../types/ticket';
 
-export function WalletHeaderActions({profile,onInbox,onProfile,onSettings,onLogout}:{profile:UserProfile;onInbox:()=>void;onProfile:()=>void;onSettings:(section?:string)=>void;onLogout:()=>void}) {
+export function WalletHeaderActions({profile,onInbox,onProfile,onSettings,onLogout,sidebarAccount=false}:{profile:UserProfile;onInbox:()=>void;onProfile:()=>void;onSettings:(section?:string)=>void;onLogout:()=>void;sidebarAccount?:boolean}) {
   const [open,setOpen]=useState(false);
   return <div className="relative z-20 mb-4 flex items-center justify-end gap-2">
     <NotificationButton onInbox={onInbox}/>
+    <div className={sidebarAccount?'relative md:hidden':'relative'}>
     <button type="button" onClick={()=>setOpen(value=>!value)} aria-haspopup="menu" aria-expanded={open} aria-label="Open profile menu" className="flex h-11 items-center gap-1.5 rounded-full pl-1 pr-2 hover:bg-black/5 dark:hover:bg-white/10">
       <img src={profile.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-9 w-9 rounded-full border border-black/10 object-cover dark:border-white/15"/><ChevronDown className="h-3.5 w-3.5 opacity-55"/>
     </button>
@@ -21,6 +22,7 @@ export function WalletHeaderActions({profile,onInbox,onProfile,onSettings,onLogo
       <div className="my-1 border-t border-black/[.06] dark:border-white/[.07]"/>
       <MenuItem icon={<LogOut/>} label="Log out" onClick={()=>{setOpen(false);onLogout()}}/>
     </div></>}
+    </div>
   </div>;
 }
 

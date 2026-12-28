@@ -1,4 +1,5 @@
-import { Gamepad2, LogOut, MessageCircle, Plus, Ticket as TicketIcon, X } from 'lucide-react';
+import { Gamepad2, LogOut, MessageCircle, Plus, Ticket as TicketIcon, X, Settings, UserRound } from 'lucide-react';
+import { useState } from 'react';
 import { useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
 import { NavSection, UserProfile } from '../types/ticket';
@@ -26,6 +27,7 @@ export function Navigation({
   hideMobileNavigation = false,
   onCloseDrawer = () => {},
 }: NavigationProps) {
+  const [accountOpen, setAccountOpen] = useState(false);
   const conversations = useQuery(makeFunctionReference<'query'>('chats:list'), {}) as { unread: number }[] | undefined;
   const circles = useQuery(makeFunctionReference<'query'>('circles:myCircles')) as { unreadCount?: number }[] | undefined;
   const unreadChats = (conversations?.reduce((total, item) => total + item.unread, 0) || 0) + (circles?.reduce((total, item) => total + (item.unreadCount || 0), 0) || 0);
@@ -66,8 +68,13 @@ export function Navigation({
           </nav>
         </div>
 
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={() => navigate(NavSection.Profile)} className="flex flex-1 min-w-0 items-center gap-3 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] cursor-pointer">
+        <div className="relative flex items-center gap-1">
+          {accountOpen&&<div className="absolute bottom-full left-0 right-0 mb-2 rounded-xl border border-black/10 bg-white p-2 shadow-lg dark:border-white/10 dark:bg-[#15181e]">
+            <button className="flex w-full items-center gap-2 rounded-lg p-2 text-sm hover:bg-blue-500/10" onClick={()=>{setAccountOpen(false);navigate(NavSection.Profile)}}><UserRound size={16}/> Profile</button>
+            <button className="flex w-full items-center gap-2 rounded-lg p-2 text-sm hover:bg-blue-500/10" onClick={()=>{setAccountOpen(false);window.history.pushState({},'','/settings');window.dispatchEvent(new PopStateEvent('popstate'));onCloseDrawer()}}><Settings size={16}/> Settings &amp; preferences</button>
+            <button className="flex w-full items-center gap-2 rounded-lg p-2 text-sm" onClick={()=>{setAccountOpen(false);onRequestLogout();onCloseDrawer()}}><LogOut size={16}/> Log out</button>
+          </div>}
+          <button type="button" aria-expanded={accountOpen} onClick={() => setAccountOpen(v=>!v)} className="flex flex-1 min-w-0 items-center gap-3 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] cursor-pointer">
             <img src={profile.avatarUrl} alt={profile.name} referrerPolicy="no-referrer" className="h-9 w-9 rounded-full object-cover border border-black/10 dark:border-white/10 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-[#0A0A0B] dark:text-[#F5F6F8]">{profile.name}</p>

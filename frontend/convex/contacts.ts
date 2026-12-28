@@ -1,7 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 
-export function normalizePhone(value:string){const p=value.replace(/[\s().-]/g,"");return /^\+[1-9]\d{7,14}$/.test(p)?p:null}
+export function normalizePhone(value:string){let p=value.replace(/[\s().-]/g,"");if(/^0[789]\d{9}$/.test(p))p="+234"+p.slice(1);else if(/^234[789]\d{9}$/.test(p))p="+"+p;else if(/^00234[789]\d{9}$/.test(p))p="+"+p.slice(2);return /^\+[1-9]\d{7,14}$/.test(p)?p:null}
 function verifiedPhone(u:any){
   const phone=u.phone_number||u.phoneNumber;
   return typeof phone==="string"?normalizePhone(phone):null;
@@ -25,10 +25,14 @@ export const match=mutation({args:{phones:v.array(v.string())},handler:async(ctx
   const now=Date.now(),recent=await ctx.db.query("contactLookups").withIndex("by_owner",q=>q.eq("owner",u.tokenIdentifier)).order("desc").take(10);
   if(recent.filter(r=>now-r.at<60000).length>=5)throw new Error("Please wait before matching more contacts.");
   await ctx.db.insert("contactLookups",{owner:u.tokenIdentifier,at:now});
-  const result:{owner:string;name:string}[]=[];
+  const result:{owner:string;name:string;avatarUrl:string|null}[]=[];
   for(const phone of new Set(phones.map(normalizePhone).filter((p):p is string=>!!p))){
     const rows=await ctx.db.query("contactDirectory").withIndex("by_phone",q=>q.eq("phone",phone)).take(5);
-    for(const row of rows)if(row.owner!==u.tokenIdentifier)result.push({owner:row.owner,name:row.name});
+    for(const row of rows){if(row.owner===u.tokenIdentifier)continue;
+      const blocked=await ctx.db.query('chatBlocks').withIndex('by_pair',q=>q.eq('owner',u.tokenIdentifier).eq('target',row.owner)).first()||await ctx.db.query('chatBlocks').withIndex('by_pair',q=>q.eq('owner',row.owner).eq('target',u.tokenIdentifier)).first();
+      if(blocked)continue;const avatar=await ctx.db.query('avatars').withIndex('by_owner',q=>q.eq('owner',row.owner)).first();
+      result.push({owner:row.owner,name:row.name,avatarUrl:avatar?await ctx.storage.getUrl(avatar.storageId):null});
+    }
   }
   return result;
 }});
@@ -41,7 +45,7 @@ export const friends=query({args:{},handler:async ctx=>{
   const owners=new Set([...sent.filter(c=>c.accepted).map(c=>c.target),...received.filter(c=>c.accepted).map(c=>c.owner),
     ...invitesSent.filter(i=>i.status==="accepted" && i.acceptedBy).map(i=>i.acceptedBy!),
     ...invitesAccepted.filter(i=>i.status==="accepted").map(i=>i.from)]);
-  const result:{owner:string;name:string}[]=[];
+  const result:{owner:string;name:string;avatarUrl:string|null}[]=[];
   for(const owner of owners){const m=await ctx.db.query("members").withIndex("by_subject",q=>q.eq("subject",owner)).first();
     const p=await ctx.db.query("eventProfiles").withIndex("by_owner",q=>q.eq("owner",owner)).first();
     const avatar=await ctx.db.query("avatars").withIndex("by_owner",q=>q.eq("owner",owner)).first();

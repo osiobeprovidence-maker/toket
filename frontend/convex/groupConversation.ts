@@ -63,7 +63,11 @@ export const react=mutation({args:{...group,messageId:v.id('circleMessages'),emo
 export const addPoint=mutation({args:{...group,name:v.string(),description:v.string(),lat:v.number(),lon:v.number(),imageStorageId:v.optional(v.id('_storage')),meetAt:v.optional(v.number())},handler:async(ctx,a)=>{
   const {user}=await current(ctx,a.circleId);if(!a.name.trim()||a.name.length>80||!Number.isFinite(a.lat)||!Number.isFinite(a.lon)||Math.abs(a.lat)>90||Math.abs(a.lon)>180)throw new Error('Enter a name and valid coordinates.');
   if(a.imageStorageId){const f=await ctx.db.system.get('_storage',a.imageStorageId);if(!f||f.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(f.contentType||''))throw new Error('Choose an image under 5 MB.');}
-  return await ctx.db.insert('circleMeetingPoints',{...a,name:a.name.trim(),description:a.description.slice(0,500),createdBy:user.tokenIdentifier});
+  const id=await ctx.db.insert('circleMeetingPoints',{...a,name:a.name.trim(),description:a.description.slice(0,500),createdBy:user.tokenIdentifier});
+  await ctx.db.insert('circleMessages',{circleId:a.circleId,owner:user.tokenIdentifier,kind:'meeting',meetingPointId:id,
+    text:`${a.meetAt?'Meetup':'Meeting point'}: ${a.name.trim()}${a.description.trim()?' — '+a.description.trim().slice(0,500):''}`,
+    ...(a.imageStorageId?{storageId:a.imageStorageId,mediaType:'image' as const}:{}),createdAt:Date.now()});
+  return id;
 }});
 export const updatePoint=mutation({args:{id:v.id('circleMeetingPoints'),name:v.string(),description:v.string(),lat:v.number(),lon:v.number(),imageStorageId:v.optional(v.id('_storage')),meetAt:v.optional(v.number())},handler:async(ctx,a)=>{
   const p=await ctx.db.get(a.id);if(!p)throw new Error('Meeting point unavailable.');const {user,member}=await current(ctx,p.circleId);

@@ -3,6 +3,7 @@ import { useConvex, useMutation, useQuery } from 'convex/react';
 import { makeFunctionReference } from 'convex/server';
 import { ArrowLeft, Battery, Check, Copy, ImagePlus, MapPin, MessageCircle, Navigation, Send, Share2, Smile, UsersRound, X } from 'lucide-react';
 import { GroupMap } from './GroupMap';
+import { GroupInvitePeople } from './GroupInvitePeople';
 
 const ref=(name:string)=>makeFunctionReference(name) as any;
 const btn='rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
@@ -16,7 +17,7 @@ const commands=[
 type Group={_id:string;name:string;description:string;owner:string;role:string;memberCount:number;avatarUrl?:string|null;createdAt:number;discoverable:boolean;allowInvites:boolean;coordinationEnabled?:boolean};
 type Member={owner:string;name:string;role:string;isMe:boolean;canShareLocation?:boolean;batteryPct?:number;status:string;statusAt?:number|null;location?:{lat:number;lon:number;updatedAt:number;expiresAt:number;live:boolean}|null;resources:{_id:string;name:string;available:boolean}[]};
 type Point={_id:string;name:string;description:string;lat:number;lon:number;createdBy:string;meetAt?:number};
-type Msg={_id:string;_creationTime:number;owner:string;authorName:string;text:string;createdAt:number;mediaType?:'image'|'video'|'file';mediaUrl?:string|null;storageId?:string;fileName?:string;replyTo?:string;forwarded?:boolean;reactions?:{owner:string;emoji:string}[]};
+type Msg={_id:string;_creationTime:number;owner:string;authorName:string;text:string;createdAt:number;meetingPointId?:string;mediaType?:'image'|'video'|'file';mediaUrl?:string|null;storageId?:string;fileName?:string;replyTo?:string;forwarded?:boolean;reactions?:{owner:string;emoji:string}[]};
 type Live={circle:Group;members:Member[];points:Point[];messages:Msg[]};
 type Panel='info'|'invite'|'help'|'circle'|'battery'|'location'|'status'|'midpoint'|'meetup'|'map'|'coordination'|'forward'|'emoji'|null;
 const date=(n:number)=>new Date(n).toLocaleString();
@@ -25,7 +26,7 @@ function Avatar({name,src}:{name:string;src?:string|null}){
 }
 function Sheet({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
   return <div className="absolute inset-0 z-30 flex items-end justify-center bg-black/45 sm:items-center sm:p-4" onClick={close}>
-    <section role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()} className="max-h-full w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl dark:bg-[#171b23] sm:rounded-3xl">
+    <section role="dialog" aria-modal="true" aria-label={title} onClick={e=>e.stopPropagation()} className={`max-h-full w-full max-w-lg overflow-y-auto bg-white p-5 shadow-xl dark:bg-[#171b23] sm:rounded-3xl ${title==='Group info'||title==='Invite members'?'h-full rounded-none sm:h-auto':'rounded-t-3xl'}`}>
       <header className="mb-4 flex items-center justify-between gap-3"><h2 className="text-xl font-bold">{title}</h2><button onClick={close} aria-label="Close" className={line}><X size={18}/></button></header>{children}
     </section>
   </div>;
@@ -71,7 +72,7 @@ export function CircleConversation({circle,onBack}:{circle:Group;onBack:()=>void
     if(draft.startsWith('/')&&!file){const [cmd,...parts]=draft.trim().split(/\s+/);const arg=parts.join(' ');
       const p=cmd.slice(1) as Panel;if(!commands.some(c=>c[0]===p))throw new Error('Unknown command. Use /help.');
       if(p==='battery'&&arg){const n=Number(arg);if(!Number.isInteger(n)||n<0||n>100)throw new Error('Enter a percentage from 0 to 100.');await battery({circleId:circle._id,batteryPct:n});setDraft('');return;}
-      open(p);setValue(arg);return;
+      open(p);if(p==='midpoint'||p==='meetup')setName(arg);else setValue(arg);return;
     }
     if(!draft.trim()&&!file)return;
     const storageId=file?await upload(file):undefined;
@@ -130,6 +131,7 @@ export function CircleConversation({circle,onBack}:{circle:Group;onBack:()=>void
       {pins.length>1&&<button className={line} onClick={()=>setPinIndex(i=>(i+1)%pins.length)}>Next {pinIndex%pins.length+1}/{pins.length}</button>}
       <button className={line} onClick={()=>setExpanded(v=>!v)}>{expanded?'Collapse':'Pins'}</button></div>
       {pin.kind==='location'&&(()=>{const l=members.find(m=>'loc'+m.owner===pin.key)?.location;return l?<button onClick={pin.action} className="mt-2 block w-full overflow-hidden rounded-lg" aria-label="Expand location map"><iframe title="Shared location preview" tabIndex={-1} className="pointer-events-none h-16 w-full border-0" loading="lazy" src={`https://maps.google.com/maps?q=${l.lat},${l.lon}&z=14&output=embed`}/></button>:null})()}
+      {pin.kind==='point'&&extra?.images[pin.key]&&<button onClick={pin.action} className="mt-2"><img src={extra.images[pin.key]!} alt="Meeting point" className="h-12 w-20 rounded-lg object-cover"/></button>}
       {expanded&&<div className="mt-2 max-h-40 space-y-1 overflow-y-auto">{pins.map(p=><button key={p.key} onClick={p.action} className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-blue-500/10">{p.label} · {p.detail}</button>)}</div>}
     </div>}
     <div ref={scroll} onScroll={()=>{const el=scroll.current;if(el)nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<80}} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4 sm:px-6">
@@ -146,6 +148,7 @@ export function CircleConversation({circle,onBack}:{circle:Group;onBack:()=>void
           {m.mediaUrl&&m.mediaType==='video'&&<video src={m.mediaUrl} controls className="mb-1 max-h-64 rounded-xl"/>}
           {m.mediaUrl&&m.mediaType==='file'&&<a href={m.mediaUrl} download={m.fileName||'attachment'} target="_blank" rel="noreferrer" className="mb-1 block underline">{m.fileName||'Download attachment'}</a>}
           <p className="whitespace-pre-wrap break-words">{m.text}</p>
+          {m.meetingPointId&&(()=>{const p=data?.points.find(p=>p._id===m.meetingPointId);return p?<button className="mt-2 flex items-center gap-1 text-xs underline" onClick={()=>showMap(p.lat,p.lon,p.name)}><MapPin size={14}/> View meeting point</button>:null})()}
           <div className="mt-1 flex items-center justify-end gap-2"><small className="text-[10px] opacity-70">{new Date(m.createdAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</small>{own&&<span aria-label={extra?.readerTimes.some(r=>r.owner!==m.owner&&r.at>=m.createdAt)?'Read by a member':'Sent'} className="text-xs">{extra?.readerTimes.some(r=>r.owner!==m.owner&&r.at>=m.createdAt)?'✓✓':'✓'}</span>}<button aria-label="Message actions" onClick={()=>setAction(m)} className="text-xs opacity-70">•••</button></div>
           {!!m.reactions?.length&&<div className="mt-1 text-xs">{[...new Set(m.reactions.map(r=>r.emoji))].map(e=><span key={e} className="mr-1 rounded-full bg-black/10 px-1">{e} {m.reactions!.filter(r=>r.emoji===e).length}</span>)}</div>}
         </article></div>})}
@@ -190,9 +193,11 @@ export function CircleConversation({circle,onBack}:{circle:Group;onBack:()=>void
         </div>}
         {me?.role!=='owner'&&<button className="text-sm text-red-600" onClick={()=>void run(async()=>{await manage({circleId:circle._id,action:'leave'});close();onBack()})}>Leave group</button>}
       </div>}
-      {panel==='invite'&&<div className="space-y-3"><p className="text-sm opacity-70">Share an invitation with your people.</p>{!inviteCode?<button disabled={busy} className={btn} onClick={()=>void createInvite()}>Create invitation link</button>:<>
+      {panel==='invite'&&<div className="space-y-4">
+        {(admin||group.allowInvites)&&<GroupInvitePeople circleId={circle._id} memberOwners={members.map(m=>m.owner)}/>}
+        <div className="space-y-2 border-t border-black/10 pt-3 dark:border-white/10"><p className="text-sm font-semibold">Invite with a link</p>{!inviteCode?<button disabled={busy} className={line} onClick={()=>void createInvite()}>Create invitation link</button>:<>
         <input readOnly className={input} value={inviteLink}/><button className={btn} onClick={()=>void navigator.clipboard.writeText(inviteLink).then(()=>setError('Link copied.'))}><Copy className="mr-2 inline" size={16}/>Copy link</button>
-        {navigator.share&&<button className={line} onClick={()=>void navigator.share({title:group.name,url:inviteLink}).catch(()=>{})}>Share</button>}</>}</div>}
+        {navigator.share&&<button className={line} onClick={()=>void navigator.share({title:group.name,url:inviteLink}).catch(()=>{})}>Share</button>}</>}</div></div>}
       {panel==='help'&&<div className="space-y-2">{commands.map(([c,d])=><button key={c} className={line+' block w-full text-left'} onClick={()=>command(c as Panel)}><strong>/{c}</strong> · {d}</button>)}</div>}
       {panel==='emoji'&&<div className="flex flex-wrap gap-2">{['😀','😂','❤️','👍','🎉','🙏','🔥','😊'].map(e=><button key={e} className={line+' text-xl'} onClick={()=>{setDraft(d=>d+e);close();composer.current?.focus()}}>{e}</button>)}</div>}
       {panel==='forward'&&<div className="space-y-2">{groups?.map(g=><button disabled={busy} key={g._id} className={line+' block w-full text-left'} onClick={()=>void run(async()=>{if(!forward)return;await send({circleId:g._id,text:forward.text,forwarded:true,...(forward.storageId&&forward.mediaType?{storageId:forward.storageId,mediaType:forward.mediaType,fileName:forward.fileName}:{})});close()})}>{g.name}</button>)}</div>}
@@ -220,6 +225,7 @@ export function CircleConversation({circle,onBack}:{circle:Group;onBack:()=>void
         <button className={line} onClick={()=>setPanel('coordination')}>Other locations</button>
       </div>}
       {(panel==='circle'||panel==='coordination')&&<div className="space-y-3"><p className="text-sm opacity-65">Group coordination</p>
+        {group.coordinationEnabled===false&&admin&&<button className={btn} onClick={()=>void run(async()=>{await activate({circleId:circle._id})})}>Enable coordination</button>}
         {pins.length===0&&<p className="text-sm">No active updates yet.</p>}{pins.map(p=><button key={p.key} className={line+' block w-full text-left'} onClick={p.action}><strong>{p.label}</strong><small className="block opacity-60">{p.detail}</small></button>)}
         <div className="flex flex-wrap gap-2">{(['status','battery','location','midpoint','meetup'] as const).map(p=><button key={p} className={line} onClick={()=>command(p)}>{p}</button>)}</div>
         <h3 className="font-semibold">Group resources</h3><form className="flex gap-2" onSubmit={e=>{e.preventDefault();void run(async()=>{await resource({circleId:circle._id,name:value,available:true});setValue('')})}}><input className={input} placeholder="Resource name" value={value} onChange={e=>setValue(e.target.value)}/><button className={btn}>Add</button></form>
