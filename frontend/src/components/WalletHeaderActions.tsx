@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { Bell, ChevronDown, LogOut, Settings, Shield, UserRound } from 'lucide-react';
 import type { UserProfile } from '../types/ticket';
 
-export function WalletHeaderActions({profile,onInbox,onProfile,onSettings,onLogout,sidebarAccount=false}:{profile:UserProfile;onInbox:()=>void;onProfile:()=>void;onSettings:(section?:string)=>void;onLogout:()=>void;sidebarAccount?:boolean}) {
+export function WalletHeaderActions({profile,onInbox,onProfile,onSettings,onLogout,sidebarAccount=false,hideInbox=false}:{profile:UserProfile;onInbox:()=>void;onProfile:()=>void;onSettings:(section?:string)=>void;onLogout:()=>void;sidebarAccount?:boolean;hideInbox?:boolean}) {
   const [open,setOpen]=useState(false);
-  return <div className="relative z-20 mb-4 flex items-center justify-end gap-2">
-    <NotificationButton onInbox={onInbox}/>
+  return <div className={'relative z-20 mb-4 flex items-center justify-end gap-2'+(hideInbox&&sidebarAccount?' md:hidden':'')}>
+    {!hideInbox&&<NotificationButton onInbox={onInbox}/>}
     <div className={sidebarAccount?'relative md:hidden':'relative'}>
     <button type="button" onClick={()=>setOpen(value=>!value)} aria-haspopup="menu" aria-expanded={open} aria-label="Open profile menu" className="flex h-11 items-center gap-1.5 rounded-full pl-1 pr-2 hover:bg-black/5 dark:hover:bg-white/10">
       <img src={profile.avatarUrl} alt="" referrerPolicy="no-referrer" className="h-9 w-9 rounded-full border border-black/10 object-cover dark:border-white/15"/><ChevronDown className="h-3.5 w-3.5 opacity-55"/>
