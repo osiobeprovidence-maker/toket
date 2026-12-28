@@ -9,11 +9,11 @@ export const centre=queryGeneric({
     if(!user) return {events:[],moments:[],interactions:[]};
     const owner=user.tokenIdentifier;
     const passes=await ctx.db.query("eventPasses").withIndex("by_owner_ticket",q=>q.eq("owner",owner)).take(200);
-    const events:{ticketId:string;eventId:Id<"experienceEvents">;name:string;date:string;time:string;venue:string;coverUrl?:string;endAt?:number;admittedAt?:number;attendanceStatus?:string;attendanceMethod?:string;verificationStatus?:string;confirmedAt?:number;playStartedAt?:number;playMode?:string;completed:string[]}[]=[];
+    const events:{ticketId:string;eventId:Id<"experienceEvents">;name:string;date:string;time:string;venue:string;coverUrl?:string;endAt?:number;admittedAt?:number;attendanceStatus?:string;attendanceMethod?:string;verificationStatus?:string;confirmedAt?:number;attendanceConfirmedAt?:number;playStartedAt?:number;playMode?:string;completed:string[]}[]=[];
     for(const pass of passes) {
       const ticket=await ctx.db.query("walletTickets").withIndex("by_owner_ticket",q=>q.eq("owner",owner).eq("ticketId",pass.ticketId)).first();
       const event=await ctx.db.get(pass.eventId);
-      if(ticket && !ticket.deleted && event) events.push({ticketId:pass.ticketId,eventId:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,coverUrl:event.coverUrl,endAt:event.endAt,admittedAt:pass.admittedAt,attendanceStatus:pass.attendanceStatus||(pass.confirmedAt?"confirmed":undefined),attendanceMethod:pass.attendanceMethod||(pass.admitted?"venue_qr":pass.confirmedAt?"user_confirmed":undefined),verificationStatus:pass.verificationStatus||(pass.admitted?"venue_verified":pass.confirmedAt?"user_confirmed":undefined),confirmedAt:pass.confirmedAt,playStartedAt:pass.playStartedAt,playMode:pass.playMode,completed:pass.completed});
+      if(ticket && !ticket.deleted && event) events.push({ticketId:pass.ticketId,eventId:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,coverUrl:event.coverUrl,endAt:event.endAt,admittedAt:pass.admittedAt,attendanceStatus:pass.attendanceStatus||(pass.confirmedAt?"confirmed":undefined),attendanceMethod:pass.attendanceMethod||(pass.admitted?"venue_qr":pass.confirmedAt?"user_confirmed":undefined),verificationStatus:pass.verificationStatus||(pass.admitted?"venue_verified":pass.confirmedAt?"user_confirmed":undefined),confirmedAt:pass.confirmedAt,attendanceConfirmedAt:pass.attendanceConfirmedAt||pass.confirmedAt,playStartedAt:pass.playStartedAt,playMode:pass.playMode,completed:pass.completed});
     }
     const allowed=new Set(events.map(e=>e.eventId));
     const posts=await ctx.db.query("eventPosts").withIndex("by_owner",q=>q.eq("owner",owner)).order("desc").take(200);

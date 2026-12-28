@@ -44,11 +44,10 @@ export function EventExperienceEntry({ticket}:{ticket:Ticket}) {
   const [now,setNow]=useState(Date.now());
   const confirmAttendance=useMutation(eventRef('eventExperience:confirmAttendance'));
   const startPlay=useMutation(eventRef('eventExperience:startPlay'));
-  const createExperience=useMutation(eventRef('sharedExperience:create'));
   useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),30000);return()=>window.clearInterval(timer)},[]);
   const canCheckIn=!!linked&&!linked.pass.attendanceStatus&&!linked.pass.admitted&&now>=linked.checkInOpensAt&&now<=linked.checkInClosesAt&&linked.event.status!=='cancelled';
   async function checkIn(){setBusy(true);setError('');try{await confirmAttendance({ticketId:ticket.id});setConfirming(false);setSuccess(true)}catch(e){setError(e instanceof Error?e.message:'Could not confirm attendance.')}finally{setBusy(false)}}
-  async function play(mode:'solo'|'friends') {if(!linked)return;setBusy(true);setError('');try{await startPlay({ticketId:ticket.id,mode});const id=await createExperience({eventId:linked.event._id});window.location.assign('/experience/'+id)}catch(e){setError(e instanceof Error?e.message:'Could not start Play.')}finally{setBusy(false)}}
+  async function play(mode:'solo'|'friends') {if(!linked)return;setBusy(true);setError('');try{await startPlay({ticketId:ticket.id,mode});window.location.assign('/wallet/play?ticket='+encodeURIComponent(ticket.id))}catch(e){setError(e instanceof Error?e.message:'Could not start Play.')}finally{setBusy(false)}}
   return <div className="space-y-3">
     <Countdown date={linked?.event.date || ticket.eventDate} time={linked?.event.time || ticket.eventTime} zone={linked?.event.zone}/>
     {linked&&canCheckIn&&!linked.pass.attendanceStatus&&<section className="rounded-2xl border border-blue-500/30 bg-blue-500/5 p-4 space-y-2">
@@ -56,6 +55,7 @@ export function EventExperienceEntry({ticket}:{ticket:Ticket}) {
       <button className={button} onClick={()=>{setConfirming(true);setError('')}}>I'm Here</button>
     </section>}
     {linked?.pass.attendanceStatus==='confirmed'&&<p className="rounded-xl bg-emerald-500/10 p-3 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><Check className="inline mr-2 h-4 w-4"/>Attendance confirmed · {linked.pass.verificationStatus==='venue_verified'?'Venue verified':'User confirmed'}</p>}
+    {linked?.pass.confirmedAt&&<a className={button+' inline-block'} href={'/wallet/play?ticket='+encodeURIComponent(ticket.id)}>Open Play →</a>}
     {linked&&!canCheckIn&&!linked.pass.attendanceStatus&&<p className="text-sm opacity-70">Your event is coming up. Check in when you arrive to unlock Play.</p>}
     {linked ? <button className={button} onClick={()=>setOpen(true)}><Sparkles className="inline h-4 w-4 mr-2"/>Event experience</button> :
       linked===null && <p className="text-xs opacity-70">An organizer can link this ticket to an event experience.</p>}
