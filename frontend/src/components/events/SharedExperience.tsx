@@ -5,6 +5,7 @@ import { Camera, Check, ChevronLeft, Image, Lock, QrCode, ScanLine, Share2, Spar
 import { auth } from '../../firebase/config';
 import { loadTheme } from '../../services/walletStorage';
 import { invitationQr } from '../../services/invitationQr';
+import { CameraCapture } from './PlayBeta';
 import cover from '../../assets/images/event_culture_party_1797503800217.jpg';
 
 const ref=(name:string)=>makeFunctionReference(name) as any;
@@ -136,11 +137,14 @@ export function SharedExperiencePage({id}:{id:string}){
 function SharedExperienceContent({id}:{id:string}){
   const {isAuthenticated,isLoading}=useConvexAuth();
   const data=useQuery(ref('sharedExperience:view'),isAuthenticated?{id}:'skip') as any;
+  const betaSummary=useQuery(ref('playBeta:summary'),data?.event?.beta?{experienceId:id}:'skip') as any;
   const reveal=useMutation(ref('sharedExperience:reveal')),progress=useMutation(ref('sharedExperience:progress'));
   const confirm=useMutation(ref('eventExperience:confirm'));
+  const setBetaMode=useMutation(ref('playBeta:setMode'));
   const caption=useMutation(ref('sharedMediaEdits:caption'));
-  const [inviteOpen,setInviteOpen]=useState(false),[selected,setSelected]=useState<string|null>(null);
+  const [inviteOpen,setInviteOpen]=useState(()=>new URLSearchParams(window.location.search).get('invite')==='1'),[selected,setSelected]=useState<string|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[response,setResponse]=useState(''),[file,setFile]=useState<File|null>(null);
+  const [camera,setCamera]=useState(false);
   const [visibility,setVisibility]=useState<'private'|'group'>('private'),[label,setLabel]=useState(''),[mediaId,setMediaId]=useState('');
   const [collection,setCollection]=useState<'Board'|'Memories'|'Recap'>('Board');
   async function run(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn()}catch(e){setError(e instanceof Error?e.message:'Something went wrong.')}finally{setBusy(false)}}
@@ -174,19 +178,25 @@ function SharedExperienceContent({id}:{id:string}){
           </div>
         </header>
         <p className="text-sm opacity-75">{data.event.description||data.event.guide||'Explore challenges and memories with your group.'}</p>
-        {!data.event.demo&&!data.confirmed&&<section className={card+' space-y-2'}>
+        {data.event.beta&&<p className="rounded-xl bg-blue-500/10 p-3 text-sm">Play Beta · Participation is unverified and does not count as checked-in attendance.</p>}
+        {data.event.beta&&<div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>{data.betaMode==='friends'?'Playing with friends':'Playing solo'}</span>
+          {data.owner&&<button disabled={busy} className={outline} onClick={()=>void run(async()=>{await setBetaMode({experienceId:id,mode:data.betaMode==='friends'?'solo':'friends'});if(data.betaMode!=='friends')setInviteOpen(true);})}>
+            {data.betaMode==='friends'?'Switch to Solo':'Switch to Friends'}</button>}
+        </div>}
+        {!data.event.beta&&!data.event.demo&&!data.confirmed&&<section className={card+' space-y-2'}>
           <h2 className="font-bold">Event attendance</h2>
           {data.admitted?<><p className="text-sm opacity-70">Confirm attendance to unlock event-day activities.</p>
             <button disabled={busy} className={btn} onClick={()=>void run(()=>confirm({eventId:data.event.id,publish:false,visible:false}))}>Confirm attendance</button></>:
             <p className="text-sm opacity-70">An organizer must scan your linked ticket to unlock event-day activities.</p>}
         </section>}
-        <section className={card+' space-y-3'}><div className="flex items-center justify-between"><h2 className="font-bold"><Users className="inline h-5 w-5 mr-2"/>Your group</h2><button className={outline} onClick={()=>setInviteOpen(true)}>Invite</button></div>
+        {(!data.event.beta||data.betaMode==='friends')&&<section className={card+' space-y-3'}><div className="flex items-center justify-between"><h2 className="font-bold"><Users className="inline h-5 w-5 mr-2"/>Your group</h2><button className={outline} onClick={()=>setInviteOpen(true)}>Invite</button></div>
           <div className="flex flex-wrap gap-3">{data.members.map((m:any)=><div key={m.owner} className="flex items-center gap-2">
             {m.avatar?<img src={m.avatar} alt="" className="h-9 w-9 rounded-full object-cover"/>:<span className="h-9 w-9 rounded-full bg-blue-500/15 flex items-center justify-center font-semibold">{m.name.slice(0,1)}</span>}
             <span className="text-sm">{m.name}</span></div>)}</div>
           {data.invites.filter((i:any)=>i.status==='pending').length>0 && <p className="text-xs opacity-70">{data.invites.filter((i:any)=>i.status==='pending').length} invitation(s) pending</p>}
-        </section>
-        <div role="tablist" className="flex gap-2 rounded-xl bg-black/5 dark:bg-white/10 p-1">{(['Board','Memories','Recap'] as const).map(t=><button key={t} role="tab" aria-selected={collection===t} onClick={()=>setCollection(t)} className={'flex-1 rounded-lg px-3 py-2 text-sm font-semibold '+(collection===t?'bg-white dark:bg-[#242a36] shadow-sm':'opacity-70')}>{t}</button>)}</div>
+        </section>}
+        <div role="tablist" className="flex gap-2 rounded-xl bg-black/5 dark:bg-white/10 p-1">{(['Board','Memories','Recap'] as const).map(t=><button key={t} role="tab" aria-selected={collection===t} onClick={()=>setCollection(t)} className={'flex-1 rounded-lg px-3 py-2 text-sm font-semibold '+(collection===t?'bg-white dark:bg-[#242a36] shadow-sm':'opacity-70')}>{data.event.beta&&t==='Recap'?'Wrapped':t}</button>)}</div>
         {collection==='Board'&&<section className="space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-2"><div><h2 className="text-xl font-bold">Challenge board</h2><p className="text-sm opacity-70">{data.board.filter((c:any)=>c.revealed).length}/50 revealed · {completed.length} completions</p></div>
             <button disabled={busy} className={btn} onClick={()=>void pick()}><Sparkles className="inline h-4 w-4 mr-1"/>Surprise me</button></div>
@@ -202,6 +212,7 @@ function SharedExperienceContent({id}:{id:string}){
             {challenge.method==='text'&&<textarea className={input} placeholder="Your response" value={response} onChange={e=>setResponse(e.target.value)} maxLength={2000}/>}
             {(challenge.method==='photo'||challenge.method==='video')&&<div className="space-y-2">
               <input type="file" accept={challenge.method==='photo'?'image/jpeg,image/png,image/webp':'video/mp4,video/webm'} onChange={e=>setFile(e.target.files?.[0]||null)} className={input}/>
+              {challenge.method==='photo'&&<button className={outline} onClick={()=>setCamera(true)}><Camera className="mr-2 inline h-4 w-4"/>Capture photo</button>}
               <label className="text-sm">Sharing <select value={visibility} onChange={e=>setVisibility(e.target.value as any)} className="ml-2 bg-transparent border rounded-lg p-2"><option value="private">Only me</option><option value="group">Group members</option></select></label>
               <button disabled={busy||!file} className={outline} onClick={()=>void run(async()=>{await upload(challenge.id)})}>{mediaId?'Uploaded ✓':'Upload challenge media'}</button>
             </div>}
@@ -212,6 +223,7 @@ function SharedExperienceContent({id}:{id:string}){
           <h2 className="text-xl font-bold">Event memories</h2>
           <form className={card+' space-y-3'} onSubmit={(e:FormEvent)=>{e.preventDefault();void run(async()=>{await upload();setMediaId('')})}}>
             <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={e=>setFile(e.target.files?.[0]||null)} className={input}/>
+            <button type="button" className={outline} onClick={()=>setCamera(true)}><Camera className="mr-2 inline h-4 w-4"/>Capture photo</button>
             <input value={label} onChange={e=>setLabel(e.target.value)} placeholder="Caption (optional)" className={input}/>
             <label className="text-sm">Visibility <select value={visibility} onChange={e=>setVisibility(e.target.value as any)} className="ml-2 bg-transparent border rounded-lg p-2"><option value="private">Only me</option><option value="group">Group members</option></select></label>
             <button disabled={busy||!file} className={btn}>Upload memory</button>
@@ -223,6 +235,9 @@ function SharedExperienceContent({id}:{id:string}){
           </article>)}</div>
         </section>}
         {collection==='Recap'&&<section className={card+' space-y-3'}><h2 className="text-2xl font-bold">Your Day at {data.event.name}</h2>
+          {data.event.beta&&<div className="space-y-2"><p className="text-sm font-semibold text-blue-600">Tocket Wrapped · Play Beta · Unverified participation</p>
+            {betaSummary&&<><p>{betaSummary.personality} · {betaSummary.activities.length} completed activities · {betaSummary.memories} personal moments</p>
+              <p className="text-sm opacity-70">{betaSummary.achievements.join(' · ')}</p></>}</div>}
           <p>{data.members.length} group members · {completed.length} challenge completions · {data.media.length} visible memories</p>
           <h3 className="font-semibold">Completed challenges</h3>
           {completed.map((p:any)=><p key={p.challengeId+p.owner} className="text-sm">{memberName(p.owner)} · {data.board.find((c:any)=>c.id===p.challengeId)?.prompt}</p>)}
@@ -234,6 +249,7 @@ function SharedExperienceContent({id}:{id:string}){
       {error&&<p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm">{error}</p>}
     </div>
     {inviteOpen&&<InvitePanel id={id} close={()=>setInviteOpen(false)}/>}
+    {camera&&<CameraCapture close={()=>setCamera(false)} onFile={setFile}/>}
   </main>;
 }
 function SharedMedia({id,mime}:{id:string;mime:string}){

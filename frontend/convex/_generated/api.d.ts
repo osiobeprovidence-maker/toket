@@ -30,6 +30,7 @@ import type * as http from "../http.js";
 import type * as mobileAuth from "../mobileAuth.js";
 import type * as mobileExchange from "../mobileExchange.js";
 import type * as notifications from "../notifications.js";
+import type * as playBeta from "../playBeta.js";
 import type * as push from "../push.js";
 import type * as sharedExperience from "../sharedExperience.js";
 import type * as sharedMediaEdits from "../sharedMediaEdits.js";
@@ -67,6 +68,7 @@ declare const fullApi: ApiFromModules<{
   mobileAuth: typeof mobileAuth;
   mobileExchange: typeof mobileExchange;
   notifications: typeof notifications;
+  playBeta: typeof playBeta;
   push: typeof push;
   sharedExperience: typeof sharedExperience;
   sharedMediaEdits: typeof sharedMediaEdits;

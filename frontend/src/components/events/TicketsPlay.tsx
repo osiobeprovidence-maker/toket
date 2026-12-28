@@ -4,6 +4,7 @@ import { Play, Users, Check } from 'lucide-react';
 import { eventEnabled, eventRef } from './EventExperience';
 import { WrappedEntry } from './TocketWrapped';
 import { EventArtwork } from '../EventArtwork';
+import { PlayBeta } from './PlayBeta';
 
 type PlayEvent={ticketId:string;eventId:string;name:string;date:string;time:string;venue:string;coverUrl?:string;endAt?:number;attendanceStatus?:string;attendanceMethod?:string;verificationStatus?:string;confirmedAt?:number;attendanceConfirmedAt?:number;playStartedAt?:number;playMode?:string;completed:string[]};
 const button='rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
@@ -69,6 +70,7 @@ export function TicketsPlay({onOpenTicket}:{onOpenTicket:(id:string)=>void}) {
         {!!inProgress.length&&<section className="space-y-3"><h2 className="text-xl font-bold">In progress</h2><div className="grid gap-3 sm:grid-cols-2">{inProgress.map(e=>eventCard(e,'progress'))}</div></section>}
         {!!completed.length&&<section className="space-y-3"><h2 className="text-xl font-bold">Completed</h2><div className="grid gap-3 sm:grid-cols-2">{completed.map(e=>eventCard(e,'completed'))}</div></section>}
       </div>}
+    {eventEnabled&&<PlayBeta/>}
     {playing&&(()=>{const event=events.find(e=>e.ticketId===playing&&e.confirmedAt&&e.playStartedAt);return event?<div role="dialog" aria-modal="true" aria-label="Activity checklist" className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4"><section className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-t-3xl bg-white p-5 dark:bg-[#14171e] sm:rounded-3xl">
       <h2 className="text-2xl font-bold">{event.name}</h2><p className="text-sm opacity-70">{event.playMode==='friends'?'Playing with friends':'Playing solo'}</p>
       <h3 className="font-bold">Activity checklist</h3>

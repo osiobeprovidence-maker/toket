@@ -1,4 +1,5 @@
 {
+  "buildCommand": "VITE_EVENT_EXPERIENCE=true npm run build",
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]

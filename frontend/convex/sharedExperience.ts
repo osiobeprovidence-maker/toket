@@ -31,6 +31,7 @@ async function ticketPass(ctx:Ctx,eventId:Id<"experienceEvents">,owner:string){
 function demoEnabled(){return process.env.TOCKET_DEMO_SEED==="enabled" && process.env.CONVEX_CLOUD_URL==="https://kindhearted-setter-792.eu-west-1.convex.cloud";}
 function phaseAllowed(event:any,phase:string,pass:any,now:number){
   if(event.status==="cancelled" || (event.endAt && now>=event.endAt))return false;
+  if(event.beta)return true;
   if(event.demo && demoEnabled())return true;
   if(!pass?.confirmedAt)return false;
   const local=localParts(now,event.zone);
@@ -65,7 +66,7 @@ export const view=query({args:{id:v.id("sharedExperiences")},handler:async(ctx,{
   const membership=await ctx.db.query("experienceMembers").withIndex("by_pair",q=>q.eq("experienceId",id).eq("owner",u.tokenIdentifier)).first();
   if(!membership)return null;
   const g=await ctx.db.get(id);if(!g)throw new Error("Experience unavailable.");
-  const event=await ctx.db.get(g.eventId);if(!event)throw new Error("Event unavailable.");
+  const event=await ctx.db.get(g.eventId);if(!event||event.status==="cancelled")return null;
   const pass=await ticketPass(ctx,g.eventId,u.tokenIdentifier);
   const members=await ctx.db.query("experienceMembers").withIndex("by_group",q=>q.eq("experienceId",id)).collect();
   const invites=await ctx.db.query("experienceInvites").withIndex("by_group",q=>q.eq("experienceId",id)).collect();
@@ -73,13 +74,14 @@ export const view=query({args:{id:v.id("sharedExperiences")},handler:async(ctx,{
   const progress=await ctx.db.query("challengeProgress").withIndex("by_group",q=>q.eq("experienceId",id)).collect();
   const media=await ctx.db.query("experienceMedia").withIndex("by_group",q=>q.eq("experienceId",id)).collect();
   const today=localParts(Date.now(),event.zone).date;
-  return {id,admitted:!!pass?.admitted,confirmed:!!pass?.confirmedAt,stage:event.demo&&demoEnabled()?"Demo":today<event.date?"Before event":today>event.date?"After event":pass?.confirmedAt?"Attendance confirmed":"Event day",event:{id:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,zone:event.zone,guide:event.guide,description:event.description,coverUrl:event.coverUrl,demo:event.demo},owner:g.owner===u.tokenIdentifier,
+  const beta=event.beta?await ctx.db.query("playBetaEvents").withIndex("by_event",q=>q.eq("eventId",event._id)).first():null;
+  return {id,betaMode:beta?.mode,admitted:!!pass?.admitted,confirmed:!!pass?.confirmedAt,stage:event.beta?"Play Beta · Unverified":event.demo&&demoEnabled()?"Demo":today<event.date?"Before event":today>event.date?"After event":pass?.confirmedAt?"Attendance confirmed":"Event day",event:{id:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,zone:event.zone,guide:event.guide,description:event.description,coverUrl:event.coverUrl,demo:event.demo,beta:event.beta},owner:g.owner===u.tokenIdentifier,
     members:members.map(m=>({owner:m.owner,name:m.name,avatar:m.avatar})),
     invites:invites.map(i=>({id:i._id,status:i.status,target:i.target?members.find(m=>m.owner===i.target)?.name||"Invited friend":"Share link"})),
     board:board.map(c=>({id:c._id,number:c.number,category:c.category,phase:c.phase,locked:!phaseAllowed(event,c.phase,pass,Date.now()),
       revealed:!!c.revealedAt,...(c.revealedAt?{prompt:c.prompt,method:c.method,revealedBy:c.revealedBy,revealedAt:c.revealedAt}:{})})),
     progress:progress.map(p=>({challengeId:p.challengeId,owner:p.owner,startedAt:p.startedAt,completedAt:p.completedAt,...(p.owner===u.tokenIdentifier?{response:p.response,mediaId:p.mediaId}:{})})),
-    media:media.filter(m=>m.visibility==="group"||m.owner===u.tokenIdentifier).map(m=>({id:m._id,storageId:m.storageId,owner:m.owner,visibility:m.visibility,caption:m.caption,mime:m.mime,challengeId:m.challengeId,createdAt:m.createdAt}))};
+    media:media.filter(m=>!m.purpose&&(m.visibility==="group"||m.owner===u.tokenIdentifier)).map(m=>({id:m._id,storageId:m.storageId,owner:m.owner,visibility:m.visibility,caption:m.caption,mime:m.mime,challengeId:m.challengeId,createdAt:m.createdAt}))};
 }});
 export const invite=mutation({args:{id:v.optional(v.id("sharedExperiences")),target:v.optional(v.string()),token:v.string()},handler:async(ctx,a)=>{
   const u=await identity(ctx);
@@ -150,12 +152,12 @@ export const canUpload=query({args:{id:v.id("sharedExperiences")},handler:async(
   const u=await ctx.auth.getUserIdentity();if(!u)return false;
   const membership=await ctx.db.query("experienceMembers").withIndex("by_pair",q=>q.eq("experienceId",id).eq("owner",u.tokenIdentifier)).first();
   const group=await ctx.db.get(id),event=group&&await ctx.db.get(group.eventId),pass=group&&await ticketPass(ctx,group.eventId,u.tokenIdentifier);
-  return !!membership&&!!event&&event.status!=="cancelled"&&(!event.endAt||Date.now()<event.endAt)&&((event.demo&&demoEnabled())||!!pass?.confirmedAt);
+  return !!membership&&!!event&&event.status!=="cancelled"&&(!event.endAt||Date.now()<event.endAt)&&(!!event.beta||(event.demo&&demoEnabled())||!!pass?.confirmedAt);
 }});
 export const registerMedia=internalMutation({args:{id:v.id("sharedExperiences"),storageId:v.id("_storage"),visibility:v.string(),caption:v.string(),challengeId:v.optional(v.id("experienceChallenges")),mime:v.string()},handler:async(ctx,a)=>{
   const u=await identity(ctx);await member(ctx,a.id,u.tokenIdentifier);
   const group=await ctx.db.get(a.id),event=group&&await ctx.db.get(group.eventId),pass=group&&await ticketPass(ctx,group.eventId,u.tokenIdentifier);
-  if(!event||event.status==="cancelled"||(event.endAt&&Date.now()>=event.endAt)||(!(event.demo&&demoEnabled())&&!pass?.confirmedAt))throw new Error("Confirm attendance before sharing event moments.");
+  if(!event||event.status==="cancelled"||(event.endAt&&Date.now()>=event.endAt)||(!event.beta&&!(event.demo&&demoEnabled())&&!pass?.confirmedAt))throw new Error("Confirm attendance before sharing event moments.");
   if(!["private","group"].includes(a.visibility))throw new Error("Invalid visibility.");
   if(a.challengeId){const c=await ctx.db.get(a.challengeId);if(!c||c.experienceId!==a.id||!c.revealedAt)throw new Error("Invalid challenge.");}
   return await ctx.db.insert("experienceMedia",{experienceId:a.id,owner:u.tokenIdentifier,storageId:a.storageId,visibility:a.visibility,caption:a.caption.slice(0,2000),mime:a.mime,createdAt:Date.now(),...(a.challengeId?{challengeId:a.challengeId}:{})});
