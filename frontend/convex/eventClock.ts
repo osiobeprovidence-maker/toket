@@ -25,12 +25,28 @@ export function eventInstant(date:string,time:string,zone:string):number|null {
   return null;
 }
 
-export function localReminderDue(date:string,time:string,eventZone:string,readerZone:string,now:number,kind:"dayBefore"|"eventDay") {
+export type ReminderKind="threeDays"|"dayBefore"|"eventDayMorning"|"eventDay";
+export const reminderKinds:ReminderKind[]=["threeDays","dayBefore","eventDayMorning","eventDay"];
+export function reminderTitle(kind:ReminderKind) {
+  return kind==="threeDays"?"Your event is in 3 days":kind==="dayBefore"?"Your event is in 1 day":kind==="eventDayMorning"?"Your event is today":"Your event is starting";
+}
+export function reminderPreference(kind:ReminderKind):"dayBefore"|"eventDay" {
+  return kind==="threeDays"||kind==="dayBefore"?"dayBefore":"eventDay";
+}
+export function localReminderDue(date:string,time:string,eventZone:string,readerZone:string,now:number,kind:ReminderKind) {
   try {
     const instant=eventInstant(date,time || "23:59",eventZone);
-    if(instant===null || now>instant) return false;
-    const eventLocal=localParts(instant,readerZone);
-    return reminderDue(eventLocal.date,eventLocal.time,readerZone,now,kind);
+    if(instant===null) return false;
+    const hour=3600000;
+    // The first daily alert is at 09:00 in the venue's calendar, or earlier
+    // for morning events. The second is at the actual start.
+    const midnight=eventInstant(date,"00:00",eventZone);
+    const nine=eventInstant(date,"09:00",eventZone);
+    if(midnight===null||nine===null)return false;
+    const morning=Math.max(midnight,Math.min(nine,instant-hour));
+    const due=kind==="threeDays"?instant-72*hour:kind==="dayBefore"?instant-24*hour:kind==="eventDayMorning"?morning:instant;
+    const deadline=kind==="eventDay"?instant+15*60000:kind==="eventDayMorning"?instant:Math.min(due+hour,instant);
+    return now>=due&&now<deadline;
   } catch { return false; }
 }
 export function reminderDue(date:string, time:string, zone:string, now:number, kind:"dayBefore"|"eventDay") {

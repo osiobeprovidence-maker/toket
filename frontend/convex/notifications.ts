@@ -1,6 +1,6 @@
 import { mutationGeneric, queryGeneric, internalMutationGeneric, internalQueryGeneric, makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
-import { eventInstant, localParts, localReminderDue } from "./eventClock";
+import { eventInstant, localParts, localReminderDue, reminderKinds, reminderPreference, reminderTitle, type ReminderKind } from "./eventClock";
 
 const ref = (name: string) => makeFunctionReference(name) as any;
 export const configure = mutationGeneric({
@@ -47,17 +47,18 @@ export const list = queryGeneric({
       const event=row.eventId ? await ctx.db.get(row.eventId) : pass ? await ctx.db.get(pass.eventId) : null;
       const details=ticket && !ticket.deleted ? ticket.details : null;
       const kind=row.kind || "dayBefore";
-      if((kind==="dayBefore"||kind==="eventDay") && pref?.ticketNotifications===false)continue;
+      const isReminder=reminderKinds.includes(kind as ReminderKind);
+      if(isReminder && (pref?.ticketNotifications===false||pref?.[reminderPreference(kind as ReminderKind)]===false))continue;
       if(row.channel==="announcement" && pref?.announcements===false)continue;
       if(row.channel==="social" && pref?.socialInteractions===false)continue;
       let title=row.title;
       let eventAt:number|null=null;
-      if(kind==="dayBefore" || kind==="eventDay") {
+      if(isReminder) {
         const instant=event ? eventInstant(event.date,event.time,event.zone) : details ? eventInstant(details.eventDate,details.eventTime || "23:59",zone) : null;
         if(instant!==null) {
           eventAt=instant;
           let date:string; try { date=localParts(instant,zone).date; } catch { date=localParts(instant,"UTC").date; }
-          title=instant<now ? "Event has passed" : date===today ? "Your event is today" : date===tomorrow ? "Your event is tomorrow" : "Event reminder";
+          title=instant+15*60000<now ? "Event has passed" : reminderTitle(kind as ReminderKind);
         }
       }
       const inviteToken=row.ticketId.startsWith("experience:invite:") ? row.ticketId.slice("experience:invite:".length) : undefined;
@@ -112,12 +113,12 @@ export const sweep = internalMutationGeneric({
       if (linked) continue;
       const pref = await ctx.db.query("notificationPrefs").withIndex("by_owner", q => q.eq("owner", ticket.owner)).first();
       const zone=pref?.zone || "UTC";
-      for(const kind of ["dayBefore","eventDay"] as const) {
-      if(pref?.ticketNotifications===false || pref?.[kind]===false || !localReminderDue(d.eventDate,d.eventTime || "23:59",zone,zone,now,kind)) continue;
+      for(const kind of reminderKinds) {
+      if(pref?.ticketNotifications===false || pref?.[reminderPreference(kind)]===false || !localReminderDue(d.eventDate,d.eventTime || "23:59",zone,zone,now,kind)) continue;
         const existing=await ctx.db.query("eventNotifications").withIndex("by_event",(q:any)=>q.eq("owner",ticket.owner).eq("ticketId",ticket.ticketId).eq("eventDate",d.eventDate)).collect();
         if(existing.some(n=>n.kind===kind || (!n.kind && kind==="dayBefore"))) continue;
         const id=await ctx.db.insert("eventNotifications",{owner:ticket.owner,ticketId:ticket.ticketId,eventDate:d.eventDate,kind,
-          title:kind==="dayBefore" ? "Your event is tomorrow" : "Your event is today",
+          title:reminderTitle(kind),
           body:String(d.eventName || "Your event")+(d.venue ? " · "+d.venue : "")+(d.eventTime ? " · "+d.eventTime : ""),read:false});
         await ctx.scheduler.runAfter(0,ref("push:send"),{id});
       }
@@ -132,7 +133,7 @@ export const delivery = internalQueryGeneric({
     if (!row || row.deleted) return null;
     const pref=await ctx.db.query("notificationPrefs").withIndex("by_owner",q=>q.eq("owner",row.owner)).first();
     const kind=row.kind||"dayBefore";
-    if((kind==="dayBefore"||kind==="eventDay")&&pref?.ticketNotifications===false)return null;
+    if(reminderKinds.includes(kind as ReminderKind)&&(pref?.ticketNotifications===false||pref?.[reminderPreference(kind as ReminderKind)]===false))return null;
     if(row.channel==="announcement"&&pref?.announcements===false)return null;
     if(row.channel==="social"&&pref?.socialInteractions===false)return null;
     const subscriptions = pref?.pushNotifications===false?[]:await ctx.db.query("pushSubscriptions").withIndex("by_owner", q => q.eq("owner", row.owner)).collect();

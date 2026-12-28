@@ -1,7 +1,7 @@
 import { internalMutation as internalMutationGeneric, mutation as mutationGeneric, query as queryGeneric } from "./_generated/server";
 import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
-import { localReminderDue } from "./eventClock";
+import { localReminderDue, reminderKinds, reminderPreference, reminderTitle } from "./eventClock";
 
 export const preferences=mutationGeneric({
   args:{zone:v.string(),dayBefore:v.boolean(),eventDay:v.boolean()},
@@ -22,15 +22,15 @@ export const sweep=internalMutationGeneric({
       const event=await ctx.db.get(p.eventId);
       if (!ticket || ticket.deleted || !event || p.admitted) continue;
       const pref=await ctx.db.query("notificationPrefs").withIndex("by_owner",q=>q.eq("owner",p.owner)).first();
-      for (const kind of ["dayBefore","eventDay"] as const) {
-        if (pref?.[kind]===false || !localReminderDue(event.date,event.time,event.zone,pref?.zone || event.zone,now,kind)) continue;
+      for (const kind of reminderKinds) {
+        if (pref?.ticketNotifications===false || pref?.[reminderPreference(kind)]===false || !localReminderDue(event.date,event.time,event.zone,pref?.zone || event.zone,now,kind)) continue;
         const old=await ctx.db.query("eventNotifications").withIndex("by_kind",q=>q.eq("owner",p.owner).eq("ticketId",p.ticketId).eq("eventDate",event.date).eq("kind",kind)).first();
         if (old) continue;
         const legacy=await ctx.db.query("eventNotifications").withIndex("by_event",q=>q.eq("owner",p.owner).eq("ticketId",p.ticketId).eq("eventDate",event.date)).collect();
         if (kind==="dayBefore" && legacy.some(n=>!n.kind)) continue;
         const id=await ctx.db.insert("eventNotifications",{owner:p.owner,ticketId:p.ticketId,eventDate:event.date,eventId:p.eventId,kind,
-          title:kind==="dayBefore" ? "Your event is tomorrow" : "Your event is today",
-          body:event.name+" · "+event.venue+" · "+event.time+(kind==="eventDay" ? ". Get ready for your event." : ". Prepare your ticket."),read:false});
+          title:reminderTitle(kind),
+          body:event.name+" · "+event.venue+" · "+event.time+(kind==="eventDay" ? ". Your event is starting." : ". Prepare your ticket."),read:false});
         await ctx.scheduler.runAfter(0,makeFunctionReference("push:send") as any,{id});
       }
     }

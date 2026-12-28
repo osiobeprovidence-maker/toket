@@ -165,7 +165,7 @@ export const statuses = query({ args: {}, handler: async (ctx) => {
 } });
 
 export const createStatus = mutation({
-  args: { text: v.string(), storageId: v.optional(v.id("_storage")), mediaType: v.optional(v.union(v.literal("image"), v.literal("video"))), background: v.string(), audience: v.union(v.literal("connections"), v.literal("selected"), v.literal("exclude")), people: v.array(v.string()) },
+  args: { text: v.string(), storageId: v.optional(v.id("_storage")), mediaType: v.optional(v.union(v.literal("image"), v.literal("video"))), background: v.string(), textColor:v.optional(v.string()), alignment:v.optional(v.union(v.literal('left'),v.literal('center'),v.literal('right'))), audience: v.union(v.literal("connections"), v.literal("selected"), v.literal("exclude")), people: v.array(v.string()) },
   handler: async (ctx, args) => {
     const user = await identity(ctx);
     const text = args.text.trim().slice(0, 500);
@@ -178,7 +178,7 @@ export const createStatus = mutation({
       if (!meta || meta.size > 20 * 1024 * 1024 || ((args.mediaType === "image") !== (meta.contentType || "").startsWith("image/")) || ((args.mediaType === "video") !== (meta.contentType || "").startsWith("video/"))) throw new Error("Choose a valid photo or video smaller than 20 MB.");
     }
     const now = Date.now();
-    return await ctx.db.insert("chatStatuses", { owner: user.tokenIdentifier, text, storageId: args.storageId, mediaType: args.mediaType, background: args.background, audience: args.audience, people: args.people, createdAt: now, expiresAt: statusExpiresAt(now) });
+    return await ctx.db.insert("chatStatuses", { owner: user.tokenIdentifier, text, storageId: args.storageId, mediaType: args.mediaType, background: args.background, textColor:args.textColor, alignment:args.alignment, audience: args.audience, people: args.people, createdAt: now, expiresAt: statusExpiresAt(now) });
   },
 });
 
@@ -193,6 +193,29 @@ export const markStatusViewed = mutation({ args: { statusId: v.id("chatStatuses"
   const old = await ctx.db.query("chatStatusViews").withIndex("by_pair", (q: any) => q.eq("statusId", statusId).eq("owner", user.tokenIdentifier)).first();
   if (!old) await ctx.db.insert("chatStatusViews", { statusId, owner: user.tokenIdentifier, viewedAt: Date.now() });
 } });
+
+export const statusViewers = query({args:{statusId:v.id('chatStatuses')},handler:async(ctx,{statusId})=>{
+  const user=await identity(ctx),status=await ctx.db.get(statusId);
+  if(!status||status.owner!==user.tokenIdentifier)return [];
+  const views=await ctx.db.query('chatStatusViews').withIndex('by_status',q=>q.eq('statusId',statusId)).take(500);
+  return await Promise.all(views.map(async view=>({name:(await profile(ctx,view.owner))?.name||'Tocket member',avatarUrl:await avatarUrl(ctx,view.owner),reaction:view.reaction,viewedAt:view.viewedAt})));
+}});
+export const deleteStatus = mutation({args:{statusId:v.id('chatStatuses')},handler:async(ctx,{statusId})=>{
+  const user=await identity(ctx),status=await ctx.db.get(statusId);
+  if(!status||status.owner!==user.tokenIdentifier)throw new Error('Status unavailable.');
+  const views=await ctx.db.query('chatStatusViews').withIndex('by_status',q=>q.eq('statusId',statusId)).take(500);
+  for(const view of views)await ctx.db.delete(view._id);
+  if(status.storageId)await ctx.storage.delete(status.storageId);
+  await ctx.db.delete(statusId);
+}});
+export const reactToStatus = mutation({args:{statusId:v.id('chatStatuses'),reaction:v.string()},handler:async(ctx,{statusId,reaction})=>{
+  const user=await identity(ctx),status=await ctx.db.get(statusId);
+  if(!status||status.expiresAt<=Date.now())throw new Error('Status expired.');
+  if(status.owner===user.tokenIdentifier||!await connected(ctx,user.tokenIdentifier,status.owner)||!canViewStatus(status,user.tokenIdentifier,{connected:true,blocked:await blocked(ctx,user.tokenIdentifier,status.owner)}))throw new Error('Status unavailable.');
+  if(!['👍','❤️','😂','🎉','🙏'].includes(reaction))throw new Error('Choose a reaction.');
+  const old=await ctx.db.query('chatStatusViews').withIndex('by_pair',q=>q.eq('statusId',statusId).eq('owner',user.tokenIdentifier)).first();
+  if(old)await ctx.db.patch(old._id,{reaction});else await ctx.db.insert('chatStatusViews',{statusId,owner:user.tokenIdentifier,viewedAt:Date.now(),reaction});
+}});
 
 export const cleanupStatuses = internalMutation({ args: {}, handler: async (ctx) => {
   const expired = await ctx.db.query("chatStatuses").withIndex("by_expiry", (q: any) => q.lt("expiresAt", Date.now())).take(100);
@@ -344,7 +367,7 @@ export const messages = query({
 });
 
 export const send = mutation({
-  args: { conversationId: v.id("chatConversations"), text: v.string(), storageId: v.optional(v.id("_storage")), mediaType: v.optional(v.union(v.literal("image"), v.literal("video"))) },
+  args: { conversationId: v.id("chatConversations"), text: v.string(), storageId: v.optional(v.id("_storage")), mediaType: v.optional(v.union(v.literal("image"), v.literal("video"))), statusId:v.optional(v.id('chatStatuses')) },
   handler: async (ctx, args) => {
     const user = await identity(ctx);
     const conversation = await requireConversationMember(ctx, args.conversationId, user.tokenIdentifier);
@@ -364,7 +387,13 @@ export const send = mutation({
       if (targetPreferences?.whoCanMessage === "nobody" || (targetPreferences?.whoCanMessage === "connections" && !isConnected)) throw new Error("This person is not accepting messages from you.");
     }
     const now = Date.now();
-    await ctx.db.insert("chatMessages", { conversationId: args.conversationId, sender: user.tokenIdentifier, text, storageId: args.storageId, mediaType: args.mediaType, createdAt: now, readBy: [user.tokenIdentifier] });
+    let statusReference:{id:string;preview:string}|undefined;
+    if(args.statusId){
+      const status=await ctx.db.get(args.statusId);
+      if(!status||status.expiresAt<=now||!conversation.participants.includes(status.owner))throw new Error('Status unavailable.');
+      statusReference={id:status._id,preview:status.text||`Shared ${status.mediaType||'text'} status`};
+    }
+    await ctx.db.insert("chatMessages", { conversationId: args.conversationId, sender: user.tokenIdentifier, text, storageId: args.storageId, mediaType: args.mediaType, statusReference, createdAt: now, readBy: [user.tokenIdentifier] });
     await ctx.db.patch(conversation._id, { updatedAt: now, lastMessage: args.mediaType ? `Shared a ${args.mediaType}` : text });
     const sender = await profile(ctx, user.tokenIdentifier);
     for (const owner of conversation.participants) if (owner !== user.tokenIdentifier) await ctx.scheduler.runAfter(0, makeFunctionReference("push:sendChat") as any, { owner, group: false, title: sender?.name || "New Tocket message", body: args.mediaType ? `Shared a ${args.mediaType}` : text.slice(0, 160) });

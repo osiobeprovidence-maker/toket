@@ -25,13 +25,17 @@ export const match=mutation({args:{phones:v.array(v.string())},handler:async(ctx
   const now=Date.now(),recent=await ctx.db.query("contactLookups").withIndex("by_owner",q=>q.eq("owner",u.tokenIdentifier)).order("desc").take(10);
   if(recent.filter(r=>now-r.at<60000).length>=5)throw new Error("Please wait before matching more contacts.");
   await ctx.db.insert("contactLookups",{owner:u.tokenIdentifier,at:now});
-  const result:{owner:string;name:string;avatarUrl:string|null}[]=[];
+  const result:{owner:string;name:string;avatarUrl:string|null;connected:boolean;outgoingPending:boolean;incomingRequestId?:string}[]=[];
   for(const phone of new Set(phones.map(normalizePhone).filter((p):p is string=>!!p))){
     const rows=await ctx.db.query("contactDirectory").withIndex("by_phone",q=>q.eq("phone",phone)).take(5);
     for(const row of rows){if(row.owner===u.tokenIdentifier)continue;
       const blocked=await ctx.db.query('chatBlocks').withIndex('by_pair',q=>q.eq('owner',u.tokenIdentifier).eq('target',row.owner)).first()||await ctx.db.query('chatBlocks').withIndex('by_pair',q=>q.eq('owner',row.owner).eq('target',u.tokenIdentifier)).first();
       if(blocked)continue;const avatar=await ctx.db.query('avatars').withIndex('by_owner',q=>q.eq('owner',row.owner)).first();
-      result.push({owner:row.owner,name:row.name,avatarUrl:avatar?await ctx.storage.getUrl(avatar.storageId):null});
+      const outgoing=await ctx.db.query('eventConnections').withIndex('by_pair',q=>q.eq('owner',u.tokenIdentifier).eq('target',row.owner)).first();
+      const incoming=await ctx.db.query('eventConnections').withIndex('by_pair',q=>q.eq('owner',row.owner).eq('target',u.tokenIdentifier)).first();
+      result.push({owner:row.owner,name:row.name,avatarUrl:avatar?await ctx.storage.getUrl(avatar.storageId):null,
+        connected:!!(outgoing?.accepted||incoming?.accepted),outgoingPending:!!outgoing&&!outgoing.accepted,
+        ...(!incoming?.accepted&&incoming?{incomingRequestId:incoming._id}:{})});
     }
   }
   return result;
