@@ -125,20 +125,37 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       if (t['attended'] == true || t['isSample'] == true) continue;
       final d = ticketDate(t['eventDate']);
       if (d == null) continue;
-      final eventDay = DateTime(d.year, d.month, d.day);
-      if (!eventDay.isAfter(DateTime(now.year, now.month, now.day))) continue;
-      final due = DateTime(d.year, d.month, d.day - 1, 9);
-      rows.add({
-        'key': t['id'].toString() + '|' + dateString(d),
-        'due': due.millisecondsSinceEpoch,
-        'expires': eventDay.millisecondsSinceEpoch,
-        'title': 'Your event is tomorrow',
-        'body':
-            (t['eventName'] ?? 'Your event').toString() +
-            (t['venue'] == null || t['venue'] == ''
-                ? ''
-                : ' · ' + t['venue'].toString()),
-      });
+      final match = RegExp(r'^(\d{1,2}):(\d{2})\s*(AM|PM)?$', caseSensitive: false).firstMatch((t['eventTime'] ?? '').toString().trim());
+      if (match == null) continue;
+      var hour = int.parse(match.group(1)!);
+      final minute = int.parse(match.group(2)!);
+      final period = match.group(3)?.toUpperCase();
+      if (period != null) hour = hour % 12 + (period == 'PM' ? 12 : 0);
+      if (hour > 23 || minute > 59) continue;
+      final start = DateTime(d.year, d.month, d.day, hour, minute);
+      final midnight = DateTime(d.year, d.month, d.day);
+      var morning = DateTime(d.year, d.month, d.day, 9);
+      final hourBefore = start.subtract(const Duration(hours: 1));
+      if (morning.isAfter(hourBefore)) morning = hourBefore.isBefore(midnight) ? midnight : hourBefore;
+      final slots = [
+        ('threeDays', start.subtract(const Duration(hours: 72)), 'Your event is in 3 days'),
+        ('dayBefore', start.subtract(const Duration(hours: 24)), 'Your event is in 1 day'),
+        ('eventDayMorning', morning, 'Your event is today'),
+        ('eventDay', start, 'Your event is starting'),
+      ];
+      for (final slot in slots) {
+        final expires = slot.$1 == 'eventDay' ? start.add(const Duration(minutes: 15))
+            : slot.$1 == 'eventDayMorning' ? start : slot.$2.add(const Duration(hours: 1));
+        if (!now.isBefore(expires)) continue;
+        rows.add({
+          'key': '${t['id']}|${dateString(d)}|${slot.$1}',
+          'due': slot.$2.millisecondsSinceEpoch,
+          'expires': expires.millisecondsSinceEpoch,
+          'title': slot.$3,
+          'body': (t['eventName'] ?? 'Your event').toString() +
+              (t['venue'] == null || t['venue'] == '' ? '' : ' · ' + t['venue'].toString()),
+        });
+      }
     }
     await Backend.channel.invokeMethod('syncReminders', jsonEncode(rows));
   }

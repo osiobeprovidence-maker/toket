@@ -65,18 +65,43 @@ class ReminderSyncJob : JobService() {
       val t = tickets.getJSONObject(i)
       if (t.optBoolean("attended") || t.optBoolean("isSample")) continue
       val date = try { parser.parse(t.getString("eventDate")) } catch (_: Exception) { null } ?: continue
-      val expires = date.time
-      if (expires <= now) continue
-      val due = Calendar.getInstance().apply {
-        time = date; add(Calendar.DAY_OF_MONTH, -1); set(Calendar.HOUR_OF_DAY, 9)
-        set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+      val match = Regex("""^(\d{1,2}):(\d{2})\s*(AM|PM)?$""", RegexOption.IGNORE_CASE)
+        .matchEntire(t.optString("eventTime").trim()) ?: continue
+      var hour = match.groupValues[1].toInt()
+      val minute = match.groupValues[2].toInt()
+      val period = match.groupValues[3].uppercase(Locale.US)
+      if (period.isNotEmpty()) hour = hour % 12 + if (period == "PM") 12 else 0
+      if (hour > 23 || minute > 59) continue
+      val start = Calendar.getInstance().apply {
+        time = date; set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
       }.timeInMillis
+      val midnight = date.time
+      val nine = Calendar.getInstance().apply {
+        time = date; set(Calendar.HOUR_OF_DAY, 9); set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+      }.timeInMillis
+      val morning = maxOf(midnight, minOf(nine, start - 3600000L))
       val id = t.optString("id")
       if (id.isEmpty()) continue
       val venue = t.optString("venue")
-      rows.put(JSONObject().put("key", id + "|" + t.getString("eventDate"))
-        .put("due", due).put("expires", expires).put("title", "Your event is tomorrow")
-        .put("body", t.optString("eventName", "Your event") + if (venue.isEmpty()) "" else " · " + venue))
+      val slots = listOf(
+        Triple("threeDays", start - 72 * 3600000L, "Your event is in 3 days"),
+        Triple("dayBefore", start - 24 * 3600000L, "Your event is in 1 day"),
+        Triple("eventDayMorning", morning, "Your event is today"),
+        Triple("eventDay", start, "Your event is starting")
+      )
+      for ((kind, due, title) in slots) {
+        val expires = when (kind) {
+          "eventDay" -> start + 15 * 60000L
+          "eventDayMorning" -> start
+          else -> due + 3600000L
+        }
+        if (expires <= now) continue
+        rows.put(JSONObject().put("key", id + "|" + t.getString("eventDate") + "|" + kind)
+          .put("due", due).put("expires", expires).put("title", title)
+          .put("body", t.optString("eventName", "Your event") + if (venue.isEmpty()) "" else " · " + venue))
+      }
     }
     if (!stopped) ReminderStore.syncActive(this, rows.toString(), session.optString("uid"))
   }

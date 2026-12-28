@@ -15,12 +15,64 @@ class MainActivity : FlutterActivity() {
   private var pickingMedia = false
   private var googlePending: MethodChannel.Result? = null
   private var googleVerifier: String? = null
+  private var locationPending: MethodChannel.Result? = null
+  private var contactPending: MethodChannel.Result? = null
+  private fun getGroupLocation() {
+    val result = locationPending ?: return
+    val manager = getSystemService(LOCATION_SERVICE) as android.location.LocationManager
+    val provider = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER)
+      .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+    if (provider == null) { locationPending = null; result.error("location", "Turn on device location first.", null); return }
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    val listener = object : android.location.LocationListener {
+      override fun onLocationChanged(location: android.location.Location) {
+        if (locationPending !== result) return
+        locationPending = null
+        manager.removeUpdates(this)
+        result.success(mapOf("lat" to location.latitude, "lon" to location.longitude, "accuracy" to location.accuracy.toDouble()))
+      }
+      override fun onProviderEnabled(provider: String) {}
+      override fun onProviderDisabled(provider: String) {}
+      @Deprecated("Deprecated in Java")
+      override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+    }
+    try {
+      manager.requestSingleUpdate(provider, listener, android.os.Looper.getMainLooper())
+      handler.postDelayed({
+        if (locationPending === result) {
+          locationPending = null; manager.removeUpdates(listener)
+          result.error("location", "Could not get your location. Try again outdoors.", null)
+        }
+      }, 20000)
+    } catch (e: Exception) { locationPending = null; result.error("location", e.message, null) }
+  }
   override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
     deviceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.tocket/device")
     deviceChannel!!.setMethodCallHandler { call, result ->
       try {
         when (call.method) {
+          "groupLocation" -> {
+            if (locationPending != null) result.error("busy", "Location request already open.", null)
+            else {
+              locationPending = result
+              if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), 703)
+              else getGroupLocation()
+            }
+          }
+          "groupDirections" -> {
+            val coords = call.arguments as String
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + android.net.Uri.encode(coords))))
+            result.success(true)
+          }
+          "pickGroupContact" -> {
+            if (contactPending != null) result.error("busy", "Contact picker is open.", null)
+            else {
+              contactPending = result
+              startActivityForResult(Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 704)
+            }
+          }
           "notificationStatus" -> {
             val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
             result.success(ReminderStore.enabled(this) && nm.areNotificationsEnabled())
@@ -125,6 +177,10 @@ class MainActivity : FlutterActivity() {
   }
   override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
     super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == 703) {
+      if (checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) getGroupLocation()
+      else { locationPending?.error("location", "Location permission was denied.", null); locationPending = null }
+    }
     if (requestCode == 702) {
       val allowed = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
       ReminderStore.setEnabled(this, allowed)
@@ -141,6 +197,18 @@ class MainActivity : FlutterActivity() {
   @Deprecated("Deprecated in Java")
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
     super.onActivityResult(requestCode, resultCode, data)
+    if (requestCode == 704) {
+      val callback = contactPending; contactPending = null
+      val uri = data?.data
+      if (resultCode != Activity.RESULT_OK || uri == null) { callback?.success(null); return }
+      try {
+        val phone = contentResolver.query(uri, arrayOf(android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
+          if (c.moveToFirst()) c.getString(0) else null
+        }
+        callback?.success(phone)
+      } catch (e: Exception) { callback?.error("contact", e.message, null) }
+      return
+    }
     if (requestCode != 701) return
     val callback = pending; pending = null
     val uri = data?.data
