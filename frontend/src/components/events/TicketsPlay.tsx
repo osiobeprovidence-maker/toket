@@ -3,6 +3,7 @@ import { useMutation, useQuery } from 'convex/react';
 import { Gamepad2, Play, Users, Check } from 'lucide-react';
 import { eventEnabled, eventRef } from './EventExperience';
 import { WrappedEntry } from './TocketWrapped';
+import { EventArtwork } from '../EventArtwork';
 
 type PlayEvent={ticketId:string;eventId:string;name:string;date:string;time:string;venue:string;coverUrl?:string;endAt?:number;attendanceStatus?:string;attendanceMethod?:string;verificationStatus?:string;confirmedAt?:number;attendanceConfirmedAt?:number;playStartedAt?:number;playMode?:string;completed:string[]};
 const button='rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
@@ -30,16 +31,27 @@ export function TicketsPlay({onOpenTicket}:{onOpenTicket:(id:string)=>void}) {
   }
   function eventCard(event:PlayEvent,kind:'upcoming'|'active'|'progress'|'completed'){
     const group=groups?.find(g=>g.eventId===event.eventId);
-    return <article key={event.ticketId} className="overflow-hidden rounded-2xl border border-black/10 bg-white dark:border-white/10 dark:bg-[#14171e]">
-      {event.coverUrl&&<img src={event.coverUrl} alt="" className="h-32 w-full object-cover"/>}
-      <div className="space-y-3 p-4"><div className="flex items-start justify-between gap-3"><div><h3 className="font-bold">{event.name}</h3><p className="mt-1 text-sm opacity-70">{event.date} · {event.time}</p><p className="text-sm opacity-70">{event.venue}</p></div>
-        <span className={'shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold '+(kind==='upcoming'?'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-slate-300':kind==='completed'?'bg-emerald-500/10 text-emerald-600':'bg-blue-500/10 text-blue-600')}>{kind==='upcoming'?'Upcoming':kind==='active'?'Ready to play':kind==='progress'?'In progress':'Completed'}</span></div>
+    return <article key={event.ticketId} className="flex flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white transition-colors hover:border-black/15 dark:border-white/[0.08] dark:bg-[#14171E] dark:hover:border-white/20">
+      <div className="aspect-[4/3] w-full overflow-hidden bg-black/5 dark:bg-white/5">
+        <EventArtwork src={event.coverUrl} alt={event.name} title={event.name} className="h-full w-full"/>
+      </div>
+      <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#646870] dark:text-[#9499A6]">
+            <span>{event.date} · {event.time}</span>
+            <span className={'font-medium '+(kind==='upcoming'?'':'text-[#1A56DB] dark:text-[#60A5FA]')}>{kind==='upcoming'?'Upcoming':kind==='active'?'Ready to play':kind==='progress'?'In progress':'Completed'}</span>
+          </div>
+          <h3 className="font-display mt-1.5 text-lg font-semibold tracking-tight text-[#0A0A0B] dark:text-[#F5F6F8]">{event.name}</h3>
+          <p className="mt-1 text-sm text-[#646870] dark:text-[#9499A6]">{event.venue}</p>
+        </div>
+        <div className="mt-auto space-y-2 border-t border-black/[0.06] pt-3 dark:border-white/[0.06]">
         {kind==='upcoming'&&<><p className="text-sm opacity-70">Check in at the event to unlock Play.</p><button className={outline} onClick={()=>onOpenTicket(event.ticketId)}>Open ticket →</button></>}
         {kind==='active'&&<><p className="text-sm text-emerald-600">You’re checked in. Your experience is ready.</p><button className={button} onClick={()=>setChoice(event)}><Play className="mr-2 inline h-4 w-4"/>Start Playing</button></>}
         {kind==='progress'&&<><p className="text-sm opacity-70">Your checklist and event moments are saved.</p><button className={button} onClick={()=>setPlaying(event.ticketId)}>Continue Playing →</button></>}
         {kind==='completed'&&<><p className="text-sm opacity-70">This event has ended. Your saved experience and Tocket Wrapped are available here when ready.</p>{group&&<a className={outline+' inline-block'} href={'/experience/'+group.id}>Open completed experience →</a>}<WrappedEntry ticket={{id:event.ticketId} as any}/></>}
         {event.attendanceStatus==='confirmed'&&<p className="text-xs opacity-60"><Check className="mr-1 inline h-3.5 w-3.5"/>{event.verificationStatus==='venue_verified'?'Venue verified':'You confirmed attendance'}</p>}
         {event.attendanceConfirmedAt&&<p className="text-xs opacity-60">Checked in {new Date(event.attendanceConfirmedAt).toLocaleString()}</p>}
+        </div>
       </div>
     </article>;
   }
