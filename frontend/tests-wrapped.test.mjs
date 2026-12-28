@@ -21,7 +21,7 @@ function database(){
       const filters=[];
       const rows=()=>[...table(n).values()].filter(r=>filters.every(([k,v])=>r[k]===v));
       const q={withIndex(_,fn){const range={eq(k,v){filters.push([k,v]);return range}};fn(range);return q},
-        async first(){return rows()[0]??null},async take(n){return rows().slice(0,n)},
+        async first(){return rows()[0]??null},async take(n){return rows().slice(0,n)},async collect(){return rows()},
         async paginate({cursor,numItems}){const a=rows(),i=Number(cursor||0),end=i+numItems;return {page:a.slice(i,end),isDone:end>=a.length,continueCursor:String(end)}}};
       return q;
     }
@@ -73,6 +73,9 @@ test('lifecycle, retries, privacy and notification deduplication',async()=>{
     await call(wrapped.batch,null,{runId:run._id});
     assert.equal((await db.query('wrappedStories').take(10)).length,2);
     assert.equal((await db.query('eventNotifications').take(10)).length,2);
+    const notices=await db.query('eventNotifications').take(10);
+    assert.equal(notices.find(n=>n.owner==='a').destination,'/wrapped?ticket=a');
+    assert.match(notices[0].title,/Live event Wrapped is ready/);
     const a=await call(wrapped.forTicket,'a',{ticketId:'a'}),b=await call(wrapped.forTicket,'b',{ticketId:'b'});
     assert.equal(a.state,'ready');assert.equal(a.memories.length,1);assert.equal(b.memories.length,0);
     assert.equal(a.comparison.crew.members,2);
@@ -96,4 +99,51 @@ test('lifecycle, retries, privacy and notification deduplication',async()=>{
     assert.equal((await call(wrapped.forTicket,'a',{ticketId:'a'})).revision,2);
     assert.equal((await db.query('eventNotifications').take(10)).length,2);
   }finally{Date.now=real;}
+});
+
+test('public links are opt-in, contain no media, and can be revoked',async()=>{
+  const db=database(),ctx=owner=>({db,auth:{getUserIdentity:async()=>owner?{tokenIdentifier:owner}:null},scheduler:{runAfter:async()=>{}}});
+  const call=(fn,owner,args)=>fn._handler(ctx(owner),args);
+  const event=await db.insert('experienceEvents',{name:'Public event',date:'2020-01-01',time:'12:00',zone:'UTC',venue:'Hall',endAt:100});
+  await db.insert('walletTickets',{owner:'a',ticketId:'a',details:{}});
+  await db.insert('eventPasses',{eventId:event,owner:'a',ticketId:'a',confirmedAt:50,completed:[]});
+  await db.insert('wrappedRuns',{eventId:event,revision:0,state:'ready',cursor:null,updatedAt:100});
+  await db.insert('wrappedStories',{eventId:event,owner:'a',ticketId:'a',revision:0,state:'ready',data:{activities:[{}],memories:[{caption:'Private'}]}});
+  const token='a'.repeat(64);
+  assert.equal(await call(wrapped.publicStory,null,{token}),null);
+  await assert.rejects(()=>call(wrapped.setLink,'b',{ticketId:'a',enabled:true,token}));
+  await call(wrapped.setLink,'a',{ticketId:'a',enabled:true,token});
+  assert.deepEqual(await call(wrapped.publicStory,null,{token}),{name:'Public event',date:'2020-01-01',activities:1});
+  await call(wrapped.setLink,'a',{ticketId:'a',enabled:false});
+  assert.equal(await call(wrapped.publicStory,null,{token}),null);
+});
+
+test('failed runs can be retried without creating a second run',async()=>{
+  const db=database(),jobs=[],ctx={db,auth:{getUserIdentity:async()=>({tokenIdentifier:'a'})},scheduler:{runAfter:async(_,fn,args)=>jobs.push(args)}};
+  const event=await db.insert('experienceEvents',{name:'Event',date:'2020-01-01',endAt:100});
+  await db.insert('walletTickets',{owner:'a',ticketId:'a',details:{}});
+  await db.insert('eventPasses',{eventId:event,owner:'a',ticketId:'a',confirmedAt:50});
+  const id=await db.insert('wrappedRuns',{eventId:event,revision:0,state:'failed',cursor:null,updatedAt:100});
+  assert.equal((await wrapped.forTicket._handler(ctx,{ticketId:'a'})).state,'failed');
+  await wrapped.ensure._handler(ctx,{ticketId:'a'});
+  assert.equal((await db.get(id)).state,'building');assert.equal(jobs.length,1);
+  assert.equal((await db.query('wrappedRuns').take(10)).length,1);
+});
+
+test('beta generates individual unverified stories and never exposes private media to another member',async()=>{
+  const db=database(),ctx=owner=>({db,auth:{getUserIdentity:async()=>owner?{tokenIdentifier:owner}:null},scheduler:{runAfter:async()=>{}}});
+  const call=(fn,owner,args)=>fn._handler(ctx(owner),args);
+  const event=await db.insert('experienceEvents',{name:'Beta',date:'2020-01-01',time:'12:00',zone:'UTC',venue:'Hall',endAt:100,beta:true});
+  const group=await db.insert('sharedExperiences',{eventId:event});
+  for(const owner of ['a','b'])await db.insert('experienceMembers',{experienceId:group,owner});
+  await db.insert('experienceMedia',{experienceId:group,owner:'a',storageId:'s',mime:'image/png',caption:'Private',visibility:'private',createdAt:50});
+  await call(wrapped.sweep,null,{cursor:null});
+  const run=await db.query('wrappedRuns').first();
+  for(let i=0;i<10&&(await db.get(run._id)).state!=='ready';i++)await call(wrapped.batch,null,{runId:run._id});
+  const a=await call(wrapped.forTicket,'a',{ticketId:'beta:'+group}),b=await call(wrapped.forTicket,'b',{ticketId:'beta:'+group});
+  assert.equal(a.beta,true);assert.equal(a.memories.length,1);assert.equal(b.memories.length,0);
+  assert.ok(!a.achievements.includes('Early Bird'));
+  assert.equal((await call(wrapped.forTicket,'c',{ticketId:'beta:'+group})).state,'unavailable');
+  const notices=await db.query('eventNotifications').take(10);
+  assert.equal(notices.length,2);assert.equal(notices[0].destination,'/experience/'+group+'/results?wrapped=1');
 });

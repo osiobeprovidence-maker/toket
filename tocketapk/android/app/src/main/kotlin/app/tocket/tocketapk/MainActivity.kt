@@ -9,6 +9,8 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+  private var wrappedSave: MethodChannel.Result? = null
+  private var wrappedBytes: ByteArray? = null
   private var deviceChannel: MethodChannel? = null
   private var permissionPending: MethodChannel.Result? = null
   private var pending: MethodChannel.Result? = null
@@ -110,6 +112,7 @@ class MainActivity : FlutterActivity() {
               else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + packageName))
             startActivity(i); result.success(true)
           }
+          "timeZone" -> result.success(java.util.TimeZone.getDefault().id)
           "loadPreferences" -> result.success(getSharedPreferences("display_preferences", MODE_PRIVATE).getString("value", null))
           "savePreferences" -> { getSharedPreferences("display_preferences", MODE_PRIVATE).edit().putString("value", call.arguments as String).apply(); result.success(true) }
           "takeOpenInbox" -> { val open = intent.getBooleanExtra("openInbox", false); intent.removeExtra("openInbox"); result.success(open) }
@@ -132,6 +135,27 @@ class MainActivity : FlutterActivity() {
               type = "text/plain"; putExtra(Intent.EXTRA_TEXT, call.arguments as String)
             }
             startActivity(Intent.createChooser(send, "Share Tocket recap")); result.success(true)
+          }
+          "shareWrappedImage" -> {
+            val bytes = call.arguments as ByteArray
+            val dir = java.io.File(cacheDir, "wrapped").apply { mkdirs() }
+            val file = java.io.File(dir, "tocket-wrapped.png").apply { writeBytes(bytes) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".wrappedfiles", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+              type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri)
+              addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Share Tocket Wrapped")); result.success(true)
+          }
+          "saveWrappedImage" -> {
+            if (wrappedSave != null) result.error("busy", "Save already open.", null)
+            else {
+              wrappedSave = result; wrappedBytes = call.arguments as ByteArray
+              startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "image/png"
+                putExtra(Intent.EXTRA_TITLE, "tocket-wrapped.png")
+              }, 705)
+            }
           }
           "playVideo" -> {
             val file = java.io.File.createTempFile("tocket-video-", ".media", cacheDir)
@@ -197,6 +221,21 @@ class MainActivity : FlutterActivity() {
   @Deprecated("Deprecated in Java")
   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
     super.onActivityResult(requestCode, resultCode, data)
+    if (requestCode == 705) {
+      val result = wrappedSave
+      val bytes = wrappedBytes
+      wrappedSave = null; wrappedBytes = null
+      if (resultCode != Activity.RESULT_OK || data?.data == null || bytes == null) {
+        result?.success(false)
+      } else {
+        try {
+          contentResolver.openOutputStream(data.data!!)?.use { it.write(bytes) }
+            ?: throw java.io.IOException("Could not open destination.")
+          result?.success(true)
+        } catch (e: Exception) { result?.error("save", e.message, null) }
+      }
+      return
+    }
     if (requestCode == 704) {
       val callback = contactPending; contactPending = null
       val uri = data?.data

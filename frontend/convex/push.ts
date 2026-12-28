@@ -28,19 +28,26 @@ function vapid(endpoint: string) {
   return "vapid t=" + unsigned + "." + sign("sha256", Buffer.from(unsigned), { key, dsaEncoding: "ieee-p1363" }).toString("base64url") + ", k=" + publicKey;
 }
 export const send = internalActionGeneric({
-  args: { id: v.id("eventNotifications") },
-  handler: async (ctx, { id }) => {
-    if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
+  args: { id: v.id("eventNotifications"),subscriptionIds:v.optional(v.array(v.id("pushSubscriptions"))),attempt:v.optional(v.number()) },
+  handler: async (ctx, { id,subscriptionIds,attempt }) => {
     const data = await ctx.runQuery(ref("notifications:delivery"), { id });
     if (!data) return;
-    await Promise.all(data.subscriptions.map(async (s: any) => {
+    const n=attempt||1,wrapped=data.channel==="wrapped";
+    const record=async(state:string,retryIds:any[]=[])=>{if(wrapped)await ctx.runMutation(ref("notifications:recordWrappedPush"),{id,state,attempt:n,retryIds});};
+    if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY){await record("skipped");return;}
+    const targets=data.subscriptions.filter((s:any)=>!subscriptionIds||subscriptionIds.includes(s._id));
+    if(!targets.length){await record("skipped");return;}
+    const failed=await Promise.all(targets.map(async (s: any) => {
       try {
-        const body = encrypt(JSON.stringify({ title: data.title, body: data.body, url: "/wallet/inbox" }), s.p256dh, s.auth);
+        const body = encrypt(JSON.stringify({ title: data.title, body: data.body, url: data.destination || "/wallet/inbox" }), s.p256dh, s.auth);
         const res = await fetch(s.endpoint, { method: "POST", redirect: "error", headers: { Authorization: vapid(s.endpoint), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400" }, body });
         if (res.status === 404 || res.status === 410) await ctx.runMutation(ref("notifications:prune"), { id: s._id });
-        else if (!res.ok) console.error("Push delivery failed", res.status);
-      } catch (e) { console.error("Push delivery failed", String(e)); }
+        else if (!res.ok){console.error("Push delivery failed",res.status);return s._id;}
+      } catch (e) { console.error("Push delivery failed", String(e));return s._id; }
+      return null;
     }));
+    const retry=failed.filter(Boolean);
+    await record(retry.length?(n<3?"pending":"failed"):"sent",retry);
   },
 });
 

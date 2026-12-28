@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'backend.dart';
 import 'ui.dart';
+import 'play_beta.dart';
+import 'wrapped_export.dart';
 
 Map<String, dynamic> asMap(dynamic value) =>
     value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
@@ -207,10 +209,9 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
                     const SizedBox(height: 10),
                     const Text('You’re checked in. Your experience is ready.'),
                     const SizedBox(height: 8),
-                    FilledButton.icon(
+                    FilledButton(
                       onPressed: busy ? null : () => open(event),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Start Playing'),
+                      child: const Text('Start Playing'),
                     ),
                   ],
                   if (state == 'In progress') ...[
@@ -220,7 +221,7 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
                       style: TextStyle(color: mutedColor(context)),
                     ),
                     const SizedBox(height: 8),
-                    OutlinedButton.icon(
+                    OutlinedButton(
                       onPressed: busy
                           ? null
                           : () => open(
@@ -229,8 +230,7 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
                                   ? 'friends'
                                   : 'solo',
                             ),
-                      icon: const Icon(Icons.play_arrow),
-                      label: const Text('Continue Playing'),
+                      child: const Text('Continue Playing'),
                     ),
                   ],
                   if (state == 'Completed') ...[
@@ -309,6 +309,17 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
               const SizedBox(height: 8),
               for (final e in completed) eventCard(e, 'Completed'),
             ],
+            const SizedBox(height: 20),
+            PlayBetaPanel(
+              backend: widget.backend,
+              onOpen: (group, mode) async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PlayBoard(backend: widget.backend, group: group, mode: mode),
+                  ),
+                );
+              },
+            ),
           ],
         );
       },
@@ -396,6 +407,19 @@ class _PlayBoardState extends State<PlayBoard> {
     );
     if (mounted && id.isNotEmpty) setState(() => mediaId = id);
   });
+
+  String savedMediaFor(dynamic challenge) {
+    if (challenge == null) return '';
+    final method = challenge['method'];
+    if (method != 'photo' && method != 'video') return '';
+    for (final item in asList(data?['media']).reversed) {
+      if (item['mine'] == true && item['challengeId'] == challenge['id'] &&
+          (item['mime'] ?? '').toString().startsWith(method == 'photo' ? 'image/' : 'video/')) {
+        return item['id'].toString();
+      }
+    }
+    return '';
+  }
   Future<void> complete() => run(() async {
     await api.call('sharedExperience:progress', {
       'id': widget.group,
@@ -550,7 +574,7 @@ class _PlayBoardState extends State<PlayBoard> {
                   Text(error, style: const TextStyle(color: Colors.red)),
                 if (busy) const LinearProgressIndicator(),
                 if (section == 0) ...[
-                  OutlinedButton.icon(
+                  OutlinedButton(
                     onPressed: busy
                         ? null
                         : () => run(() async {
@@ -562,8 +586,7 @@ class _PlayBoardState extends State<PlayBoard> {
                             response = '';
                             mediaId = '';
                           }),
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Surprise me'),
+                    child: const Text('Surprise me'),
                   ),
                   GridView.count(
                     shrinkWrap: true,
@@ -609,7 +632,7 @@ class _PlayBoardState extends State<PlayBoard> {
                             ),
                             if (challenge['method'] == 'text')
                               TextField(
-                                onChanged: (v) => response = v,
+                                onChanged: (v) => setState(() => response = v),
                                 maxLength: 2000,
                                 decoration: const InputDecoration(
                                   labelText: 'Your response',
@@ -630,7 +653,14 @@ class _PlayBoardState extends State<PlayBoard> {
                               ),
                             ],
                             FilledButton(
-                              onPressed: busy ? null : complete,
+                              onPressed: busy ||
+                                      (challenge['method'] == 'text' && response.trim().isEmpty) ||
+                                      ((challenge['method'] == 'photo' || challenge['method'] == 'video') &&
+                                          mediaId.isEmpty && savedMediaFor(challenge).isEmpty)
+                                  ? null : () {
+                                      if (mediaId.isEmpty) mediaId = savedMediaFor(challenge);
+                                      complete();
+                                    },
                               child: const Text('Mark complete'),
                             ),
                           ],
@@ -662,6 +692,52 @@ class WrappedTicket extends StatefulWidget {
   });
   @override
   State<WrappedTicket> createState() => _WrappedTicketState();
+}
+
+class WrappedDestination extends StatefulWidget {
+  final Backend backend;
+  final String ticketId;
+  const WrappedDestination({super.key, required this.backend, required this.ticketId});
+  @override
+  State<WrappedDestination> createState() => _WrappedDestinationState();
+}
+
+class _WrappedDestinationState extends State<WrappedDestination> {
+  Map<String, dynamic> story = {};
+  String error = '';
+  Timer? timer;
+  @override
+  void initState() { super.initState(); load(); }
+  Future<void> load() async {
+    try {
+      final result = asMap(await widget.backend.call('wrapped:forTicket', {'ticketId': widget.ticketId}));
+      if (!mounted) return;
+      setState(() { story = result; error = ''; });
+      if (result['state'] == 'processing') {
+        await widget.backend.call('wrapped:ensure', {'ticketId': widget.ticketId}, mutation: true);
+        timer?.cancel();
+        if (mounted) timer = Timer(const Duration(seconds: 20), load);
+      }
+    } catch (e) { if (mounted) setState(() => error = errorText(e)); }
+  }
+  @override
+  void dispose() { timer?.cancel(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    if (story['state'] == 'ready') return WrappedStory(backend: widget.backend, ticketId: widget.ticketId, story: story);
+    return Scaffold(appBar: AppBar(title: const Text('Tocket Wrapped')), body: Center(
+      child: story.isEmpty && error.isEmpty ? const CircularProgressIndicator() :
+        TextButton(onPressed: () async {
+          if (story['state'] == 'failed') {
+            try { await widget.backend.call('wrapped:ensure', {'ticketId': widget.ticketId}, mutation: true); }
+            catch (e) { if (mounted) setState(() => error = errorText(e)); return; }
+          }
+          await load();
+        }, child: Text(error.isNotEmpty ? 'Retry · '+error :
+          story['state'] == 'processing' ? 'Preparing Wrapped… Refresh' :
+          story['state'] == 'failed' ? 'Retry generation' : 'Wrapped unavailable · Retry')),
+    ));
+  }
 }
 
 class _WrappedTicketState extends State<WrappedTicket> {
@@ -710,8 +786,15 @@ class _WrappedTicketState extends State<WrappedTicket> {
       return TextButton(onPressed: load, child: const Text('Retry Wrapped'));
     if (story['state'] == 'processing')
       return const Text('Preparing your Tocket Wrapped…');
+    if (story['state'] == 'failed') return TextButton(
+      onPressed: () async {
+        await widget.backend.call('wrapped:ensure', {'ticketId': widget.ticketId}, mutation: true);
+        await load();
+      },
+      child: const Text('Retry Wrapped generation'),
+    );
     if (story['state'] != 'ready') return const SizedBox.shrink();
-    return FilledButton.icon(
+    return FilledButton(
       onPressed: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => WrappedStory(
@@ -721,8 +804,7 @@ class _WrappedTicketState extends State<WrappedTicket> {
           ),
         ),
       ),
-      icon: const Icon(Icons.auto_awesome),
-      label: const Text('Open Tocket Wrapped'),
+      child: const Text('Open Tocket Wrapped'),
     );
   }
 }
@@ -1100,6 +1182,21 @@ class _WrappedStoryState extends State<WrappedStory> {
                 style: TextButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: () => share(true),
                 child: const Text('Share full recap'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                onPressed: () async {
+                  final slide = slides[page];
+                  final lines = slide['memory'] != null
+                      ? [widget.story['name'].toString(), 'Your event moment']
+                      : asList(slide['lines']).map((e) => e.toString()).toList();
+                  try {
+                    await showWrappedExport(context, slide['title'].toString(), lines, widget.story['beta'] == true);
+                  } catch (_) {
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not generate image.')));
+                  }
+                },
+                child: const Text('Download / share image'),
               ),
             ],
           ),

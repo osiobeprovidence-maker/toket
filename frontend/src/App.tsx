@@ -160,7 +160,7 @@ export default function App() {
   useEffect(() => {
     if (profile && authInitialized) {
       const pending=sessionStorage.getItem('tocket_return_path');
-      if(pending && /^\/(i|experience)\/[a-z0-9]+$/.test(pending)){sessionStorage.removeItem('tocket_return_path');window.location.replace(pending);return;}
+      if(pending && (/^\/(i|experience)\/[a-z0-9]+$/.test(pending) || /^\/wrapped\?ticket=[a-zA-Z0-9%_.~:-]+$/.test(pending) || /^\/experience\/[a-z0-9]+\/results\?wrapped=1$/.test(pending))){sessionStorage.removeItem('tocket_return_path');window.location.replace(pending);return;}
     }
     if (authInitialized && !profile && (route === 'wallet' || route === 'activity' || route === 'profile' || route === 'settings')) navigateTo('/signin', true);
     if (authInitialized && profile && route === 'landing') navigateTo('/chat', true);

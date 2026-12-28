@@ -41,6 +41,8 @@ test('beta creates a reusable board without a ticket or attendance record',async
   const mediaId=await run(shared.registerMedia,'A',{id,challengeId:photoChallenge,storageId:'storage:photo',visibility:'private',caption:'',mime:'image/png'});
   await run(shared.progress,'A',{id,challengeId:photoChallenge,complete:true,mediaId});
   assert.equal((await run(beta.summary,'A',{experienceId:id})).activities.length,2);
+  const reopened=await run(shared.view,'A',{id});
+  assert.ok(reopened.progress.some(p=>p.challengeId===photoChallenge&&p.mine&&p.completedAt));
   assert.equal(await run(beta.summary,'B',{experienceId:id}),null);
   const [row]=await run(beta.list,'A',{});
   await assert.rejects(()=>run(beta.remove,'B',{id:row.id}));

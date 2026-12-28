@@ -5,14 +5,16 @@ import { makeFunctionReference } from 'convex/server';
 import { ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react';
 import { auth } from '../../firebase/config';
 import type { Ticket } from '../../types/ticket';
+import { useConvexAuth } from 'convex/react';
+import { WrappedExports } from './WrappedExports';
 
 const ref=(name:string)=>makeFunctionReference(name) as any;
-type Memory={key:string;storageId:string;source:'shared'|'event';mime:string;caption:string;at:number};
+export type Memory={key:string;storageId:string;source:'shared'|'event';mime:string;caption:string;at:number};
 type Activity={key:string;label:string;category:string;at:number};
 type Ranking={participants:number;average:number;top:number;ahead:number;tied:number};
-type Story={state:string;name:string;date:string;coverUrl:string;activities:Activity[];memories:Memory[];highlight:string|null;selectedHighlight:boolean;
+export type Story={state:string;name:string;date:string;venue?:string;beta?:boolean;attendance?:string;revision?:number;coverUrl:string;activities:Activity[];memories:Memory[];highlight:string|null;selectedHighlight:boolean;
   achievements:string[];personality:string;comparison:{personal:Ranking|null;memory:Ranking|null;crew:{activities:number;shared:number;members:number;ownActivities:number;ownShared:number;ranking:Ranking|null}|null}};
-type Slide={title:string;headline:string;lines:string[];memory?:Memory;accent:string};
+export type Slide={title:string;headline:string;lines:string[];memory?:Memory;accent:string};
 const colors=['#f45448','#9d36dc','#ef477b','#e76c32','#7429d6','#ce3879','#ef4f43','#9039c3','#e65769','#8a2fbd'];
 
 function slidesFor(s:Story, memoryIndex:number):Slide[] {
@@ -35,7 +37,7 @@ function slidesFor(s:Story, memoryIndex:number):Slide[] {
   return slides;
 }
 
-async function loadMemory(m:Memory) {
+export async function loadMemory(m:Memory) {
   const token=await auth.currentUser?.getIdToken();if(!token)throw Error('Sign in again to view this memory.');
   const site=(import.meta.env.VITE_CONVEX_SITE_URL||'https://fantastic-labrador-205.eu-west-1.convex.site').replace(/\/$/,'');
   const path=m.source==='shared'?'/shared-media?storageId=':'/event-media?id=';
@@ -91,6 +93,7 @@ export function StoryDialog({story,ticketId,close}:{story:Story;ticketId:string;
   const dialog=useRef<HTMLDialogElement>(null),touch=useRef<number|null>(null);
   const [index,setIndex]=useState(0),[memoryIndex,setMemoryIndex]=useState(0),[sharing,setSharing]=useState<'card'|'full'|null>(null);
   const [include,setInclude]=useState(false),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+  const [exportsOpen,setExportsOpen]=useState(false);
   const highlight=useMutation(ref('wrapped:setHighlight'));
   const slides=useMemo(()=>slidesFor(story,memoryIndex),[story,memoryIndex]);
   const slide=slides[index];
@@ -126,6 +129,9 @@ export function StoryDialog({story,ticketId,close}:{story:Story;ticketId:string;
         {index===0&&story.coverUrl&&<img src={story.coverUrl} alt="" className="max-h-48 w-full rounded-2xl object-cover"/>}
         <p className="text-xs font-bold uppercase tracking-[0.22em] text-white/80">{slide.title}</p>
         <h2 className="text-4xl font-black leading-[0.98] tracking-tight sm:text-6xl">{slide.headline}</h2>
+        {story.beta&&index===0&&<p className="text-sm">Play Beta · Unverified participation</p>}
+        {!story.beta&&index===0&&story.attendance==='user_confirmed'&&<p className="text-sm">Self-confirmed attendance</p>}
+        {index===0&&story.venue&&<p className="text-sm">{story.venue}</p>}
         {index===1&&<AnimatedNumber value={story.activities.length}/>}
         <div className="space-y-2">{slide.lines.slice(0,8).map((line,i)=><p key={i} className={i===0?'text-xl font-bold sm:text-2xl':'text-sm font-medium text-white/90 sm:text-base'}>{line}</p>)}</div>
         {slide.memory&&<MemoryVisual memory={slide.memory}/>}
@@ -139,6 +145,7 @@ export function StoryDialog({story,ticketId,close}:{story:Story;ticketId:string;
       <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8">
         <button disabled={index===0} onClick={()=>move(-1)} className="rounded-full bg-black/20 p-3 disabled:opacity-40" aria-label="Previous story"><ChevronLeft/></button>
         <button onClick={()=>{setSharing('card');setInclude(false);setMessage('')}} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-bold text-[#251337]">Share card</button>
+        <button onClick={()=>setExportsOpen(true)} className="rounded-full bg-white px-4 py-3 text-sm font-bold text-[#251337]">Download / share</button>
         {index<slides.length-1?<button onClick={()=>move(1)} className="rounded-full bg-black/20 p-3" aria-label="Next story"><ChevronRight/></button>:
           <button onClick={()=>setIndex(0)} className="rounded-full bg-black/20 p-3" aria-label="Replay Wrapped"><RotateCcw/></button>}
         <button onClick={()=>{setSharing('full');setMessage('')}} className="text-xs font-semibold underline">Share full recap</button>
@@ -156,6 +163,7 @@ export function StoryDialog({story,ticketId,close}:{story:Story;ticketId:string;
             <button onClick={()=>{setSharing(null);setMessage('')}} className="rounded-xl px-4 py-2">Close</button></div>
         </section>
       </div>}
+      {exportsOpen&&<WrappedExports story={story} ticketId={ticketId} slides={slides} close={()=>setExportsOpen(false)}/>}
     </div>
   </dialog>,document.body);
 }
@@ -164,15 +172,32 @@ class Boundary extends Component<{children:ReactNode},{failed:boolean}> {
   static getDerivedStateFromError(){return {failed:true}}
   render(){return this.state.failed?<p role="alert" className="text-sm">Wrapped could not load. Reopen the ticket to retry.</p>:this.props.children}
 }
-function Entry({ticket}:{ticket:Ticket}) {
+function Entry({ticket,autoOpen=false}:{ticket:Ticket;autoOpen?:boolean}) {
   const story=useQuery(ref('wrapped:forTicket'),{ticketId:ticket.id}) as Story|undefined;
   const ensure=useMutation(ref('wrapped:ensure'));
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=useState(autoOpen);
   useEffect(()=>{if(story?.state==='processing')void ensure({ticketId:ticket.id}).catch(()=>{});},[story?.state,ticket.id,ensure]);
   if(story?.state==='processing')return <p role="status" className="text-sm opacity-75">Your Tocket Wrapped is being prepared.</p>;
+  if(story?.state==='failed')return <div role="alert" className="space-y-2"><p>Wrapped preparation failed.</p><button className="rounded-xl bg-blue-600 px-4 py-2 text-white" onClick={()=>void ensure({ticketId:ticket.id})}>Retry generation</button></div>;
   if(story?.state==='unscheduled')return <p className="text-xs opacity-65">Wrapped will be available once the organizer sets the event end time.</p>;
   if(story?.state!=='ready')return null;
   return <><button onClick={()=>setOpen(true)} className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-purple-700 px-4 py-3 text-sm font-bold text-white">Open Tocket Wrapped</button>
     {open&&<StoryDialog story={story} ticketId={ticket.id} close={()=>setOpen(false)}/>}</>;
 }
-export function WrappedEntry({ticket}:{ticket:Ticket}) {return <Boundary><Entry ticket={ticket}/></Boundary>}
+export function WrappedEntry({ticket,autoOpen=false}:{ticket:Ticket;autoOpen?:boolean}) {return <Boundary><Entry ticket={ticket} autoOpen={autoOpen}/></Boundary>}
+export function WrappedPage() {
+  const {isAuthenticated,isLoading}=useConvexAuth();
+  const ticketId=new URLSearchParams(window.location.search).get('ticket');
+  return <main className="mx-auto max-w-xl space-y-4 p-6"><a href="/wallet/inbox" className="text-blue-600">Back to Inbox</a>
+    <h1 className="text-2xl font-bold">Tocket Wrapped</h1>
+    {isLoading?<p>Loading your account…</p>:!isAuthenticated?<p><a href="/signin" onClick={()=>sessionStorage.setItem('tocket_return_path',window.location.pathname+window.location.search)} className="text-blue-600">Sign in to open your Wrapped.</a></p>:
+      !ticketId?<p>Wrapped link unavailable.</p>:<WrappedEntry ticket={{id:ticketId} as Ticket} autoOpen/>}</main>;
+}
+export function PublicWrappedPage({token}:{token:string}) {
+  const story=useQuery(ref('wrapped:publicStory'),{token}) as {name:string;date:string;activities:number}|null|undefined;
+  return <main className="mx-auto max-w-lg space-y-4 p-6">
+    {story===undefined?<p>Loading Wrapped…</p>:!story?<p>This public link is unavailable.</p>:
+      <section className="space-y-3 rounded-3xl bg-blue-700 p-8 text-white"><p className="text-xs font-bold tracking-widest">TOCKET WRAPPED</p>
+        <h1 className="text-3xl font-bold">{story.name}</h1><p>{story.date}</p><p>{story.activities} completed activities</p></section>}
+  </main>;
+}

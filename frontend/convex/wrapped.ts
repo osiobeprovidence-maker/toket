@@ -22,9 +22,10 @@ export const sweep=internalMutation({args:{cursor:v.union(v.string(),v.null())},
     if(!run) {
       const id=await ctx.db.insert("wrappedRuns",{eventId:event._id,revision:revision(event),state:"building",cursor:null,updatedAt:now});
       await ctx.scheduler.runAfter(0,task("batch"),{runId:id});
-    } else if(run.state!=="ready" && now-run.updatedAt>10*60000) {
-      await ctx.db.patch(run._id,{updatedAt:now});
-      await ctx.scheduler.runAfter(0,task("batch"),{runId:run._id});
+    } else if(run.state!=="ready" && run.state!=="failed" && now-run.updatedAt>10*60000) {
+      const attempts=(run.attempts||0)+1;
+      await ctx.db.patch(run._id,{updatedAt:now,attempts,...(attempts>=3?{state:"failed" as const}:{})});
+      if(attempts<3)await ctx.scheduler.runAfter(0,task("batch"),{runId:run._id});
     }
   }
   if(!page.isDone)await ctx.scheduler.runAfter(0,task("sweep"),{cursor:page.continueCursor});
@@ -84,14 +85,41 @@ async function snapshot(ctx:any,event:any,pass:any) {
   const groups=[...groupIds].map(id=>({id,activities:activities.filter(a=>a.group===id).length,shared:memories.filter(m=>m.group===id&&m.shared).length}));
   const start=eventInstant(event.date,event.time,event.zone);
   return {state:"ready" as const,data:{format:WRAPPED_FORMAT,name:event.name,date:event.date,venue:event.venue,coverUrl:event.coverUrl||"",
-    activities,memories,groups,confirmedAt:pass.confirmedAt,start:start??pass.confirmedAt}};
+    activities,memories,groups,confirmedAt:pass.confirmedAt,start:start??pass.confirmedAt,
+    attendance:pass.verificationStatus==="venue_verified"||pass.admitted?"venue_verified":"user_confirmed"}};
+}
+
+async function betaSnapshot(ctx:any,event:any,group:any,member:any) {
+  const progress=await ctx.db.query("challengeProgress").withIndex("by_group",(q:any)=>q.eq("experienceId",group._id)).collect();
+  const media=await ctx.db.query("experienceMedia").withIndex("by_group",(q:any)=>q.eq("experienceId",group._id)).collect();
+  const activities=[];
+  for(const p of progress) {
+    if(p.owner!==member.owner || !p.completedAt || p.completedAt>event.endAt)continue;
+    const c=await ctx.db.get(p.challengeId);
+    if(c)activities.push({key:String(c._id),label:c.prompt,category:c.category.toLowerCase(),at:p.completedAt});
+  }
+  const memories=media.filter((m:any)=>m.owner===member.owner&&!m.purpose&&m.createdAt<=event.endAt)
+    .map((m:any)=>({key:String(m._id),storageId:m.storageId,source:"shared",mime:m.mime,caption:m.caption,at:m.createdAt,group:String(group._id),shared:m.visibility==="group"}));
+  return {state:"ready" as const,data:{format:WRAPPED_FORMAT,name:event.name,date:event.date,venue:event.venue,coverUrl:event.coverUrl||"",
+    activities,memories,groups:[],confirmedAt:null,start:eventInstant(event.date,event.time,event.zone),beta:true}};
 }
 
 export const batch=internalMutation({args:{runId:v.id("wrappedRuns")},handler:async(ctx,{runId})=>{
-  const run=await ctx.db.get(runId);if(!run || run.state==="ready")return;
+  const run=await ctx.db.get(runId);if(!run || run.state==="ready" || run.state==="failed")return;
   const event=await ctx.db.get(run.eventId);
   if(!event || !due(event,Date.now()) || revision(event)!==run.revision)return;
   if(run.state==="building") {
+    if(event.beta) {
+      const group=await ctx.db.query("sharedExperiences").withIndex("by_event",q=>q.eq("eventId",event._id)).first();
+      if(!group)return;
+      const page=await ctx.db.query("experienceMembers").withIndex("by_group",q=>q.eq("experienceId",group._id)).paginate({cursor:run.cursor,numItems:2});
+      for(const member of page.page) {
+        if(member._creationTime>event.endAt)continue;
+        const old=await ctx.db.query("wrappedStories").withIndex("by_event_owner_revision",q=>q.eq("eventId",event._id).eq("owner",member.owner).eq("revision",run.revision)).first();
+        if(!old)await ctx.db.insert("wrappedStories",{eventId:event._id,owner:member.owner,ticketId:"beta:"+group._id,revision:run.revision,...await betaSnapshot(ctx,event,group,member),generatedAt:Date.now()});
+      }
+      await ctx.db.patch(runId,{cursor:page.isDone?null:page.continueCursor,state:page.isDone?"notifying":"building",updatedAt:Date.now()});
+    } else {
     const page=await ctx.db.query("eventPasses").withIndex("by_event",q=>q.eq("eventId",event._id)).paginate({cursor:run.cursor,numItems:2});
     for(const pass of page.page) {
       const result=await snapshot(ctx,event,pass);if(!result)continue;
@@ -104,10 +132,12 @@ export const batch=internalMutation({args:{runId:v.id("wrappedRuns")},handler:as
       }
     }
     await ctx.db.patch(runId,{cursor:page.isDone?null:page.continueCursor,state:page.isDone?"notifying":"building",updatedAt:Date.now()});
+    }
   } else {
     const page=await ctx.db.query("wrappedStories").withIndex("by_event_revision",q=>q.eq("eventId",event._id).eq("revision",run.revision)).paginate({cursor:run.cursor,numItems:25});
     for(const story of page.page)if(story.state==="ready") {
-      await eventNotice(ctx,story.owner,event._id,"wrapped:"+event._id,"Your Tocket Wrapped is ready","Your event story is ready on your completed ticket.",event.date);
+      await eventNotice(ctx,story.owner,event._id,"wrapped:"+event._id,"Your "+event.name+" Wrapped is ready!","Your moments, challenges and event highlights are waiting. Come relive your experience.",event.date,"wrapped",story.ticketId.startsWith("beta:")?"/experience/"+story.ticketId.slice(5)+"/results?wrapped=1":"/wrapped?ticket="+encodeURIComponent(story.ticketId));
+      if(!story.notificationCreatedAt)await ctx.db.patch(story._id,{notificationCreatedAt:Date.now()});
     }
     await ctx.db.patch(runId,{cursor:page.isDone?null:page.continueCursor,state:page.isDone?"ready":"notifying",updatedAt:Date.now(),...(page.isDone?{completedAt:Date.now()}:{})});
   }
@@ -116,6 +146,20 @@ export const batch=internalMutation({args:{runId:v.id("wrappedRuns")},handler:as
 }});
 
 async function lookup(ctx:any,ticketId:string,owner:string) {
+  if(ticketId.startsWith("beta:")) {
+    const id=ctx.db.normalizeId("sharedExperiences",ticketId.slice(5));
+    const group=id?await ctx.db.get(id):null;
+    const member=group&&await ctx.db.query("experienceMembers").withIndex("by_pair",(q:any)=>q.eq("experienceId",group._id).eq("owner",owner)).first();
+    const event=group&&await ctx.db.get(group.eventId);
+    if(!member||!event?.beta||event.status==="cancelled")return {state:"unavailable" as const};
+    if(!event.endAt)return {state:"unscheduled" as const};
+    if(!due(event,Date.now()))return {state:"upcoming" as const};
+    const run=await ctx.db.query("wrappedRuns").withIndex("by_event_revision",(q:any)=>q.eq("eventId",event._id).eq("revision",revision(event))).first();
+    if(run?.state==="failed")return {state:"failed" as const,event};
+    if(!run||run.state==="building")return {state:"processing" as const,event};
+    const story=await ctx.db.query("wrappedStories").withIndex("by_event_owner_revision",(q:any)=>q.eq("eventId",event._id).eq("owner",owner).eq("revision",revision(event))).first();
+    return story?{state:story.state,story,event}:{state:"unavailable" as const};
+  }
   const pass=await ctx.db.query("eventPasses").withIndex("by_owner_ticket",(q:any)=>q.eq("owner",owner).eq("ticketId",ticketId)).first();
   if(!pass)return {state:"unavailable" as const};
   const ticket=await ctx.db.query("walletTickets").withIndex("by_owner_ticket",(q:any)=>q.eq("owner",owner).eq("ticketId",ticketId)).first();
@@ -126,7 +170,8 @@ async function lookup(ctx:any,ticketId:string,owner:string) {
   if(!due(event,Date.now()))return {state:"upcoming" as const};
   const rev=revision(event);
   const run=await ctx.db.query("wrappedRuns").withIndex("by_event_revision",(q:any)=>q.eq("eventId",event._id).eq("revision",rev)).first();
-  if(!run || run.state!=="ready")return {state:"processing" as const,event};
+  if(run?.state==="failed")return {state:"failed" as const,event};
+  if(!run || run.state==="building")return {state:"processing" as const,event};
   const story=await ctx.db.query("wrappedStories").withIndex("by_event_owner_revision",(q:any)=>q.eq("eventId",event._id).eq("owner",owner).eq("revision",rev)).first();
   return story?{state:story.state,story,event}:{state:"unavailable" as const};
 }
@@ -155,20 +200,26 @@ export const forTicket=query({args:{ticketId:v.string()},handler:async(ctx,{tick
   const me=scores.find(s=>s.owner===u.tokenIdentifier);
   const comparison=scores.length<=1000 && me?compareScores(me,scores):{personal:null,memory:null,crew:null};
   const start=eventInstant(event.date,event.time,event.zone)??data.start;
-  const earned=achievements(data.activities,memories.length,data.confirmedAt,start,!!comparison.crew);
+  const earned=achievements(data.activities,memories.length,data.beta?Number.POSITIVE_INFINITY:data.confirmedAt,start,!!comparison.crew);
   const highlight=memories.find(m=>m.key===story.highlight) || memories[0] || null;
   return {state:"ready",revision:story.revision,generatedAt:story.generatedAt,name:event.name,date:event.date,coverUrl:event.coverUrl||"",
-    activities:data.activities,memories,highlight:highlight?.key||null,selectedHighlight:!!story.highlight && highlight?.key===story.highlight,comparison,achievements:earned,
+    venue:data.venue,beta:!!event.beta,attendance:event.beta?"unverified":data.attendance||"user_confirmed",activities:data.activities,memories,highlight:highlight?.key||null,selectedHighlight:!!story.highlight && highlight?.key===story.highlight,comparison,achievements:earned,
     personality:personality(data.activities.length,memories.length,!!comparison.crew,data.activities.map((a:any)=>a.category))};
 }});
 
 export const ensure=mutation({args:{ticketId:v.string()},handler:async(ctx,{ticketId})=>{
   const u=await ctx.auth.getUserIdentity();if(!u)return;
   const found=await lookup(ctx,ticketId,u.tokenIdentifier);
-  if(found.state!=="processing" || !("event" in found) || !found.event)return;
+  if((found.state!=="processing" && found.state!=="failed") || !("event" in found) || !found.event)return;
   const event=found.event,rev=revision(event);
   const old=await ctx.db.query("wrappedRuns").withIndex("by_event_revision",q=>q.eq("eventId",event._id).eq("revision",rev)).first();
-  if(old)return;
+  if(old){
+    if(old.state==="failed"){
+      await ctx.db.patch(old._id,{state:"building",cursor:null,attempts:0,updatedAt:Date.now()});
+      await ctx.scheduler.runAfter(0,task("batch"),{runId:old._id});
+    }
+    return;
+  }
   const id=await ctx.db.insert("wrappedRuns",{eventId:event._id,revision:rev,state:"building",cursor:null,updatedAt:Date.now()});
   await ctx.scheduler.runAfter(0,task("batch"),{runId:id});
 }});
@@ -183,4 +234,39 @@ export const setHighlight=mutation({args:{ticketId:v.string(),key:v.string()},ha
   if(!row || row.owner!==u.tokenIdentifier || row.storageId!==memory.storageId)throw new Error("Memory unavailable.");
   if("experienceId" in row && !await ctx.db.query("experienceMembers").withIndex("by_pair",q=>q.eq("experienceId",row.experienceId).eq("owner",u.tokenIdentifier)).first())throw new Error("Memory unavailable.");
   await ctx.db.patch(found.story._id,{highlight:key});
+}});
+
+// Public links deliberately contain only the public event details and a personal count.
+export const linkState=query({args:{ticketId:v.string()},handler:async(ctx,{ticketId})=>{
+  const u=await ctx.auth.getUserIdentity();if(!u)return null;
+  const found=await lookup(ctx,ticketId,u.tokenIdentifier);
+  if(found.state!=="ready"||!("event" in found)||!found.event||found.event.beta)return null;
+  const link=await ctx.db.query("wrappedLinks").withIndex("by_owner_event",q=>q.eq("owner",u.tokenIdentifier).eq("eventId",found.event!._id)).first();
+  return link?.enabled&&link.revision===revision(found.event)?link.token:null;
+}});
+export const setLink=mutation({args:{ticketId:v.string(),enabled:v.boolean(),token:v.optional(v.string())},handler:async(ctx,a)=>{
+  const u=await ctx.auth.getUserIdentity();if(!u)throw new Error("Sign in first.");
+  const found=await lookup(ctx,a.ticketId,u.tokenIdentifier);
+  if(found.state!=="ready"||!("event" in found)||!found.event||found.event.beta)throw new Error("Public sharing is unavailable.");
+  const event=found.event;
+  const old=await ctx.db.query("wrappedLinks").withIndex("by_owner_event",q=>q.eq("owner",u.tokenIdentifier).eq("eventId",event._id)).first();
+  if(!a.enabled){if(old)await ctx.db.patch(old._id,{enabled:false});return null;}
+  if(!a.token||!(/^[a-f0-9]{64}$/.test(a.token)))throw new Error("Invalid share link.");
+  const used=await ctx.db.query("wrappedLinks").withIndex("by_token",q=>q.eq("token",a.token!)).first();
+  if(used&&used._id!==old?._id)throw new Error("Please retry.");
+  const values={owner:u.tokenIdentifier,eventId:event._id,revision:revision(event),token:a.token,enabled:true};
+  if(old)await ctx.db.patch(old._id,values);else await ctx.db.insert("wrappedLinks",values);
+  return a.token;
+}});
+export const publicStory=query({args:{token:v.string()},handler:async(ctx,{token})=>{
+  if(!/^[a-f0-9]{64}$/.test(token))return null;
+  const link=await ctx.db.query("wrappedLinks").withIndex("by_token",q=>q.eq("token",token)).first();
+  if(!link?.enabled)return null;
+  const event=await ctx.db.get(link.eventId);
+  if(!event||event.beta||!due(event,Date.now())||revision(event)!==link.revision)return null;
+  const story=await ctx.db.query("wrappedStories").withIndex("by_event_owner_revision",q=>q.eq("eventId",event._id).eq("owner",link.owner).eq("revision",link.revision)).first();
+  if(story?.state!=="ready")return null;
+  const current=await lookup(ctx,story.ticketId,link.owner);
+  if(current.state!=="ready")return null;
+  return {name:event.name,date:event.date,activities:story.data.activities?.length||0};
 }});

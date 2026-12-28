@@ -7,6 +7,9 @@ import { auth } from '../../firebase/config';
 import { loadTheme } from '../../services/walletStorage';
 import { invitationQr } from '../../services/invitationQr';
 import { CameraCapture } from './PlayBeta';
+import { ChallengeDialog } from './ChallengeDialog';
+import { challengeNeighbors, surpriseChallenge, type ChallengeCard } from './challengeNavigation';
+import { WrappedEntry } from './TocketWrapped';
 import cover from '../../assets/images/event_culture_party_1797503800217.jpg';
 
 const ref=(name:string)=>makeFunctionReference(name) as any;
@@ -15,6 +18,14 @@ const outline='rounded-xl border border-black/15 dark:border-white/15 px-4 py-2.
 const input='w-full rounded-xl border border-black/15 dark:border-white/15 bg-transparent p-3 text-sm';
 const card='rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#14171e] p-4';
 const token=()=>crypto.randomUUID().replace(/-/g,'');
+function BetaEndEditor({id}:{id:string}) {
+  const save=useMutation(ref('playBeta:setEnd'));
+  const [end,setEnd]=useState(''),[message,setMessage]=useState('');
+  return <form className="space-y-2" onSubmit={e=>{e.preventDefault();void save({experienceId:id,endAt:new Date(end).getTime()}).then(()=>setMessage('Event end saved.')).catch(err=>setMessage(err.message||'Could not save end time.'));}}>
+    <label className="block text-sm">Event end time<input required type="datetime-local" className={input} value={end} onChange={e=>setEnd(e.target.value)}/></label>
+    <button className={outline}>Save end time</button>{message&&<p role="status" className="text-sm">{message}</p>}
+  </form>;
+}
 const link=(t:string)=>window.location.origin+'/i/'+t;
 function parseInvite(value:string){
   try {const url=new URL(value);if(url.origin!==window.location.origin && url.hostname!=='tocket.vercel.app')return null;
@@ -147,10 +158,23 @@ function SharedExperienceContent({id}:{id:string}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[response,setResponse]=useState(''),[file,setFile]=useState<File|null>(null);
   const [camera,setCamera]=useState(false);
   const [visibility,setVisibility]=useState<'private'|'group'>('private'),[label,setLabel]=useState(''),[mediaId,setMediaId]=useState('');
-  const [collection,setCollection]=useState<'Board'|'Memories'|'Recap'>('Board');
+  const resultsPage=window.location.pathname.split('/')[3]==='results';
+  const [justCompleted,setJustCompleted]=useState(false);
+  const [localCompleted,setLocalCompleted]=useState<Set<string>>(()=>new Set());
+  const drafts=useRef(new Map<string,{response:string;mediaId:string;file:File|null}>());
   async function run(fn:()=>Promise<void>){setBusy(true);setError('');try{await fn()}catch(e){setError(e instanceof ConvexError&&typeof e.data==='string'?e.data:e instanceof Error?e.message:'Something went wrong.')}finally{setBusy(false)}}
-  function selectChallenge(challengeId:string){setSelected(challengeId);setResponse('');setMediaId('');setFile(null);setError('');}
-  async function pick(number?:number){await run(async()=>{const challengeId=await reveal({id,...(number?{number}:{})});selectChallenge(challengeId);})}
+  function saveDraft(){if(selected)drafts.current.set(selected,{response,mediaId,file});}
+  function selectChallenge(challengeId:string){
+    if(selected===challengeId)return;
+    saveDraft();
+    const draft=drafts.current.get(challengeId);
+    setSelected(challengeId);setResponse(draft?.response||'');setMediaId(draft?.mediaId||'');setFile(draft?.file||null);setError('');
+  }
+  function closeChallenge(){saveDraft();setSelected(null);setError('');}
+  function openChallenge(c:ChallengeCard){
+    selectChallenge(c.id);
+    if(!c.revealed&&!c.locked)void run(async()=>{await reveal({id,number:c.number});});
+  }
   async function upload(challengeId?:string){
     if(!file)throw Error('Choose a photo or video.');
     if(file.size>20*1024*1024||!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(file.type))throw Error('Use a supported photo or video under 20 MB.');
@@ -163,17 +187,20 @@ function SharedExperienceContent({id}:{id:string}){
     setMediaId(result.mediaId);setFile(null);setLabel('');return result.mediaId as string;
   }
   const challenge=data?.board.find((c:any)=>c.id===selected);
+  const completedIds=new Set<string>([...localCompleted,...(data?.progress||[]).filter((p:any)=>p.mine&&p.completedAt).map((p:any)=>p.challengeId)]);
+  const neighbors=challengeNeighbors(data?.board||[],selected);
+  const surprise=surpriseChallenge(data?.board||[],completedIds,selected);
   const needsMedia=challenge?.method==='photo'||challenge?.method==='video';
   const savedMedia=needsMedia?data?.media.filter((m:any)=>m.mine&&m.challengeId===challenge.id&&m.mime.startsWith(challenge.method==='photo'?'image/':'video/')).sort((a:any,b:any)=>b.createdAt-a.createdAt)[0]:undefined;
   const completionMediaId=mediaId||savedMedia?.id;
-  const readyToComplete=!!challenge&&(!needsMedia||!!completionMediaId)&&(challenge.method!=='text'||!!response.trim());
+  const readyToComplete=!!challenge?.revealed&&!challenge.locked&&!completedIds.has(challenge.id)&&(!needsMedia||!!completionMediaId)&&(challenge.method!=='text'||!!response.trim());
   const records=challenge?data.progress.filter((p:any)=>p.challengeId===challenge.id):[];
   const completed=data?.progress.filter((p:any)=>p.completedAt)||[];
   const memberName=(owner:string)=>data?.members.find((m:any)=>m.owner===owner)?.name||'Member';
   return <main className="min-h-screen bg-[#f7f8fb] dark:bg-[#0f1116] text-[#101319] dark:text-white p-4 sm:p-8">
     <div className="mx-auto max-w-4xl space-y-5">
-      <a href="/activity" className="text-sm text-blue-600"><ChevronLeft className="inline h-4 w-4"/> Activity</a>
-      {isLoading?<p>Checking your account…</p>:!isAuthenticated?<SignIn path={'/experience/'+id}/>:data===undefined?<p>Loading shared experience…</p>:!data?<p role="alert">This private experience is unavailable to your account.</p>:<>
+      <a href={resultsPage?'/experience/'+id:'/wallet/play'} className="text-sm text-blue-600"><ChevronLeft className="inline h-4 w-4"/> {resultsPage?'Challenge board':'Play'}</a>
+      {isLoading?<p>Checking your account…</p>:!isAuthenticated?<SignIn path={new URLSearchParams(window.location.search).get('wrapped')==='1'?'/experience/'+id+'/results?wrapped=1':'/experience/'+id}/>:data===undefined?<p>Loading shared experience…</p>:!data?<p role="alert">This private experience is unavailable to your account.</p>:<>
         <header className="relative overflow-hidden rounded-3xl bg-[#162238] text-white">
           <img src={data.event.coverUrl||cover} alt="" className="h-44 sm:h-64 w-full object-cover opacity-65"/>
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent"/>
@@ -202,32 +229,48 @@ function SharedExperienceContent({id}:{id:string}){
             <span className="text-sm">{m.name}</span></div>)}</div>
           {data.invites.filter((i:any)=>i.status==='pending').length>0 && <p className="text-xs opacity-70">{data.invites.filter((i:any)=>i.status==='pending').length} invitation(s) pending</p>}
         </section>}
-        <div role="tablist" className="flex gap-2 rounded-xl bg-black/5 dark:bg-white/10 p-1">{(['Board','Memories','Recap'] as const).map(t=><button key={t} role="tab" aria-selected={collection===t} onClick={()=>setCollection(t)} className={'flex-1 rounded-lg px-3 py-2 text-sm font-semibold '+(collection===t?'bg-white dark:bg-[#242a36] shadow-sm':'opacity-70')}>{data.event.beta&&t==='Recap'?'Wrapped':t}</button>)}</div>
-        {collection==='Board'&&<section className="space-y-4">
+        {!resultsPage&&<section className="space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-2"><div><h2 className="text-xl font-bold">Challenge board</h2><p className="text-sm opacity-70">{data.board.filter((c:any)=>c.revealed).length}/50 revealed · {completed.length} completions</p></div>
-            <button disabled={busy} className={btn} onClick={()=>void pick()}>Surprise me</button></div>
-          <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">{data.board.map((c:any)=><button key={c.id} disabled={busy||(!c.revealed&&c.locked)} onClick={()=>c.revealed?selectChallenge(c.id):void pick(c.number)}
+            <button disabled={busy||!surprise} className={btn} onClick={()=>{if(surprise)openChallenge(surprise);}}>Surprise me</button></div>
+          <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">{data.board.map((c:any)=><button key={c.id} disabled={busy} onClick={()=>openChallenge(c)}
             aria-label={'Challenge '+c.number+(c.revealed?' revealed':c.locked?' locked':' hidden')}
             className={'aspect-square rounded-xl font-bold text-sm sm:text-base transition-transform hover:scale-105 disabled:opacity-40 '+(c.revealed?'bg-blue-600 text-white':'border border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300')}>
-            {c.number}{data.progress.some((p:any)=>p.challengeId===c.id&&p.completedAt)&&<Check className="inline h-3 w-3"/>}</button>)}</div>
-          {challenge&&<div className={card+' space-y-3'}><div className="flex justify-between"><p className="text-xs font-semibold text-blue-600">{challenge.category} · #{challenge.number} · {challenge.phase}</p><button aria-label="Close challenge" onClick={()=>setSelected(null)}><X size={18}/></button></div>
-            <h3 className="text-lg font-bold">{challenge.prompt}</h3>
+            {c.number}{completedIds.has(c.id)&&<Check className="inline h-3 w-3"/>}</button>)}</div>
+          {(completedIds.size>0||data.media.length>0||data.wrappedReady)&&<a className={outline+' inline-block'} href={'/experience/'+id+'/results'}>View activity results</a>}
+          {justCompleted&&<p role="status" className="rounded-xl bg-blue-500/10 p-3 text-sm">Challenge completed. <a className="font-semibold text-blue-600" href={'/experience/'+id+'/results'}>Add or view Moments</a></p>}
+        </section>}
+          {challenge&&!resultsPage&&<ChallengeDialog number={challenge.number} title={challenge.revealed?challenge.category+' challenge':'Challenge '+challenge.number}
+            status={completedIds.has(challenge.id)?'Completed':challenge.locked?'Locked for this event stage':records.some((r:any)=>r.mine)?'In progress':'Available'}
+            busy={busy} suspended={camera} onClose={closeChallenge}
+            onPrevious={neighbors.previous?()=>openChallenge(neighbors.previous!):undefined}
+            onNext={neighbors.next?()=>openChallenge(neighbors.next!):undefined}
+            onSurprise={surprise?()=>openChallenge(surprise):undefined}>
+            {!challenge.revealed?<div className="space-y-2"><p>{challenge.locked?'This challenge unlocks during its event stage.':busy?'Opening challenge…':'Challenge details are unavailable.'}</p>
+              {!challenge.locked&&!busy&&<button className={outline} onClick={()=>openChallenge(challenge)}>Try again</button>}</div>:<>
+            <p className="text-base">{challenge.prompt}</p>
             <div className="text-sm opacity-70">{records.filter((r:any)=>r.completedAt).length}/{data.members.length} completed</div>
             <p className="text-xs">{records.map((r:any)=>memberName(r.owner)+(r.completedAt?' ✓':' · in progress')).join(' · ')}</p>
-            <button disabled={busy} className={outline} onClick={()=>void run(async()=>{await progress({id,challengeId:challenge.id,complete:false})})}>Start challenge</button>
+            {!completedIds.has(challenge.id)&&!challenge.locked&&<button disabled={busy} className={outline} onClick={()=>void run(async()=>{await progress({id,challengeId:challenge.id,complete:false})})}>Start challenge</button>}
+            {!completedIds.has(challenge.id)&&!challenge.locked&&<>
             {challenge.method==='text'&&<textarea className={input} placeholder="Your response" value={response} onChange={e=>setResponse(e.target.value)} maxLength={2000}/>}
             {(challenge.method==='photo'||challenge.method==='video')&&<div className="space-y-2">
               <input type="file" accept={challenge.method==='photo'?'image/jpeg,image/png,image/webp':'video/mp4,video/webm'} onChange={e=>setFile(e.target.files?.[0]||null)} className={input}/>
+              {file&&<p className="text-xs opacity-70">Selected: {file.name}</p>}
               {challenge.method==='photo'&&<button className={outline} onClick={()=>setCamera(true)}><Camera className="mr-2 inline h-4 w-4"/>Capture photo</button>}
               <label className="text-sm">Sharing <select value={visibility} onChange={e=>setVisibility(e.target.value as any)} className="ml-2 bg-transparent border rounded-lg p-2"><option value="private">Only me</option><option value="group">Group members</option></select></label>
               <button disabled={busy||!file} className={outline} onClick={()=>void run(async()=>{await upload(challenge.id)})}>{mediaId?'Uploaded':'Upload challenge media'}</button>
               <p className="text-sm opacity-70" role="status">{completionMediaId?'Your uploaded media is ready.':'Upload a '+challenge.method+' before marking this challenge complete.'}</p>
             </div>}
             {challenge.method==='text'&&!response.trim()&&<p className="text-sm opacity-70">Add a response before marking this challenge complete.</p>}
-            <button disabled={busy||!readyToComplete} className={btn} onClick={()=>void run(async()=>{await progress({id,challengeId:challenge.id,complete:true,...(response?{response}:{}),...(completionMediaId?{mediaId:completionMediaId}:{})});setSelected(null);setMediaId('');setResponse('')})}>Mark complete</button>
-          </div>}
-        </section>}
-        {collection==='Memories'&&<section className="space-y-4">
+            <button disabled={busy||!readyToComplete} className={btn} onClick={()=>void run(async()=>{
+              await progress({id,challengeId:challenge.id,complete:true,...(response?{response}:{}),...(completionMediaId?{mediaId:completionMediaId}:{})});
+              setLocalCompleted(current=>new Set([...current,challenge.id]));drafts.current.delete(challenge.id);
+              setSelected(null);setMediaId('');setResponse('');setFile(null);setJustCompleted(true);
+            })}>Mark complete</button></>}
+            </>}
+            {error&&<p role="alert" className="text-sm text-red-600">{error}</p>}
+          </ChallengeDialog>}
+        {resultsPage&&<section className="space-y-4">
           <h2 className="text-xl font-bold">Event memories</h2>
           <form className={card+' space-y-3'} onSubmit={(e:FormEvent)=>{e.preventDefault();void run(async()=>{await upload();setMediaId('')})}}>
             <input type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={e=>setFile(e.target.files?.[0]||null)} className={input}/>
@@ -242,16 +285,19 @@ function SharedExperienceContent({id}:{id:string}){
             <p className="text-sm">{m.caption}</p><small className="opacity-60">{new Date(m.createdAt).toLocaleString()}</small>
           </article>)}</div>
         </section>}
-        {collection==='Recap'&&<section className={card+' space-y-3'}><h2 className="text-2xl font-bold">Your Day at {data.event.name}</h2>
-          {data.event.beta&&<div className="space-y-2"><p className="text-sm font-semibold text-blue-600">Tocket Wrapped · Play Beta · Unverified participation</p>
+        {resultsPage&&<section className={card+' space-y-3'}><h2 className="text-2xl font-bold">Activity results</h2>
+          {data.event.beta&&data.owner&&<BetaEndEditor id={id}/>}
+          {data.wrappedReady&&data.event.beta&&<div className="space-y-2"><p className="text-sm font-semibold text-blue-600">Tocket Wrapped · Play Beta · Unverified participation</p>
+            <WrappedEntry ticket={{id:'beta:'+id} as any} autoOpen={new URLSearchParams(window.location.search).get('wrapped')==='1'}/>
             {betaSummary&&<><p>{betaSummary.personality} · {betaSummary.activities.length} completed activities · {betaSummary.memories} personal moments</p>
               <p className="text-sm opacity-70">{betaSummary.achievements.join(' · ')}</p></>}</div>}
+          {data.wrappedReady&&!data.event.beta&&data.ticketId&&<WrappedEntry ticket={{id:data.ticketId} as any}/>}
           <p>{data.members.length} group members · {completed.length} challenge completions · {data.media.length} visible memories</p>
           <h3 className="font-semibold">Completed challenges</h3>
           {completed.map((p:any)=><p key={p.challengeId+p.owner} className="text-sm">{memberName(p.owner)} · {data.board.find((c:any)=>c.id===p.challengeId)?.prompt}</p>)}
           <h3 className="font-semibold">Memory timeline</h3>
           {data.media.map((m:any)=><p key={m.id} className="text-sm">{new Date(m.createdAt).toLocaleString()} · {memberName(m.owner)} · {m.visibility==='private'?'Personal':'Group'}</p>)}
-          <div className="flex flex-wrap gap-2"><button className={outline} onClick={()=>setCollection('Memories')}>View memories</button><button className={outline} onClick={()=>void run(async()=>{if(navigator.share)await navigator.share({title:'Shared event recap',url:window.location.href});else await navigator.clipboard.writeText(window.location.href)})}>Share group link</button></div><p className="text-xs opacity-70">Only invited members can open this link.</p>
+          <div className="flex flex-wrap gap-2"><button className={outline} onClick={()=>void run(async()=>{const url=window.location.origin+'/experience/'+id;if(navigator.share)await navigator.share({title:'Shared event experience',url});else await navigator.clipboard.writeText(url)})}>Share group link</button></div><p className="text-xs opacity-70">Only invited members can open this link.</p>
         </section>}
       </>}
       {error&&<p role="alert" className="rounded-xl bg-red-500/10 p-3 text-sm">{error}</p>}

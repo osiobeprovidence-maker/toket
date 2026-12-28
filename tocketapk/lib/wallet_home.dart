@@ -1094,6 +1094,18 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
                 await api.call('notifications:read', {
                   'id': n['_id'],
                 }, mutation: true);
+                  final destination = Uri.tryParse((n['destination'] ?? '').toString());
+                  String? wrappedId;
+                  if (destination?.path == '/wrapped') wrappedId = destination?.queryParameters['ticket'];
+                  if (destination != null && destination.pathSegments.length == 3 &&
+                      destination.pathSegments.first == 'experience' && destination.pathSegments.last == 'results') {
+                    wrappedId = 'beta:'+destination.pathSegments[1];
+                  }
+                  if (mounted && wrappedId != null) {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => WrappedDestination(backend: api, ticketId: wrappedId!),
+                    ));
+                  }
                 await load();
               }),
             ),

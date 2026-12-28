@@ -8,8 +8,8 @@ import { eventRef } from './EventExperience';
 const primary='rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50';
 const secondary='rounded-xl border border-black/15 px-4 py-2.5 text-sm font-semibold dark:border-white/15 disabled:opacity-50';
 const field='w-full rounded-xl border border-black/15 bg-transparent px-3 py-2.5 text-sm dark:border-white/15';
-type Values={name:string;date:string;venue:string;time:string;description:string};
-const blank:Values={name:'',date:'',venue:'',time:'',description:''};
+type Values={name:string;date:string;venue:string;time:string;description:string;end:string};
+const blank:Values={name:'',date:'',venue:'',time:'',description:'',end:''};
 const types=['image/jpeg','image/png','image/webp','application/pdf'];
 
 export function CameraCapture({onFile,close}:{onFile:(file:File)=>void;close:()=>void}){
@@ -87,7 +87,8 @@ export function PlayBeta(){
   async function begin(mode:'solo'|'friends'){
     setBusy(true);setError('');
     try{
-      const id=await create({...values,zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',mode,...(hash?{fingerprint:hash}:{})});
+      const {end,...details}=values;
+      const id=await create({...details,zone:Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC',mode,...(end?{endAt:new Date(end).getTime()}:{}),...(hash?{fingerprint:hash}:{})});
       setCreated(id);
       if(posterFile)await uploadPoster(id,posterFile);
       window.location.assign('/experience/'+id+(mode==='friends'?'?invite=1':''));
@@ -126,6 +127,7 @@ export function PlayBeta(){
           <label className="block text-sm">Event date<input required type="date" className={field} value={values.date} onChange={e=>change('date',e.target.value)}/></label>
           <label className="block text-sm">Venue or location<input required maxLength={240} className={field} value={values.venue} onChange={e=>change('venue',e.target.value)}/></label>
           <label className="block text-sm">Start time (optional)<input type="time" className={field} value={values.time} onChange={e=>change('time',e.target.value)}/></label>
+          <label className="block text-sm">Event end (optional, enables Wrapped)<input type="datetime-local" className={field} value={values.end} onChange={e=>change('end',e.target.value)}/></label>
           <label className="block text-sm">Description (optional)<textarea maxLength={2000} className={field} value={values.description} onChange={e=>change('description',e.target.value)}/></label>
           <div className="flex flex-wrap gap-2"><label className={secondary+' cursor-pointer'}>Upload poster<input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={e=>selectPoster(e.target.files?.[0])}/></label>
             <button type="button" className={secondary} onClick={()=>setCamera('poster')}>Capture poster</button></div>

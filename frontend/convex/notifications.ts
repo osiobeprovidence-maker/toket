@@ -64,7 +64,7 @@ export const list = queryGeneric({
       const inviteToken=row.ticketId.startsWith("experience:invite:") ? row.ticketId.slice("experience:invite:".length) : undefined;
       result.push({...row,title,type:kind,eventAt,eventName:event?.name || details?.eventName || row.body.split(" · ")[0],
         venue:event?.venue || [details?.venue,details?.city].filter(Boolean).join(", "),eventTime:event?.time || details?.eventTime || "",
-        ticketId:details ? row.ticketId : pass?.ticketId,inviteToken});
+        ticketId:details ? row.ticketId : pass?.ticketId,inviteToken,destination:row.destination});
     }
     return result;
   },
@@ -137,8 +137,16 @@ export const delivery = internalQueryGeneric({
     if(row.channel==="announcement"&&pref?.announcements===false)return null;
     if(row.channel==="social"&&pref?.socialInteractions===false)return null;
     const subscriptions = pref?.pushNotifications===false?[]:await ctx.db.query("pushSubscriptions").withIndex("by_owner", q => q.eq("owner", row.owner)).collect();
-    return { title: row.title, body: row.body, subscriptions };
+    return { title: row.title, body: row.body, destination:row.destination, channel:row.channel, subscriptions };
   },
+});
+export const recordWrappedPush=internalMutationGeneric({
+  args:{id:v.id("eventNotifications"),state:v.union(v.literal("pending"),v.literal("sent"),v.literal("failed"),v.literal("skipped")),attempt:v.number(),retryIds:v.array(v.id("pushSubscriptions"))},
+  handler:async(ctx,a)=>{
+    const row=await ctx.db.get(a.id);if(!row||row.channel!=="wrapped"||row.deleted)return;
+    await ctx.db.patch(row._id,{pushState:a.state,pushAttempts:a.attempt});
+    if(a.state==="pending"&&a.attempt<3)await ctx.scheduler.runAfter(60000*a.attempt,ref("push:send"),{id:a.id,subscriptionIds:a.retryIds,attempt:a.attempt+1});
+  }
 });
 export const prune = internalMutationGeneric({
   args: { id: v.id("pushSubscriptions") }, handler: async (ctx, { id }) => { if (await ctx.db.get(id)) await ctx.db.delete(id); },

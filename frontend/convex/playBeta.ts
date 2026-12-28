@@ -2,6 +2,7 @@ import { mutation, query } from "./_generated/server";
 import { v } from "convex/values";
 import { makeChallenges } from "./challengeCatalog";
 import { achievements, personality } from "./wrappedRules";
+import { eventInstant } from "./eventClock";
 
 async function user(ctx:any) {
   const u=await ctx.auth.getUserIdentity();
@@ -16,23 +17,35 @@ export const list=query({args:{},handler:async ctx=>{
     if(event)result.push({id:row._id,experienceId:row.experienceId,name:event.name,date:event.date,venue:event.venue,mode:row.mode,coverUrl:event.coverUrl});}
   return result;
 }});
-export const create=mutation({args:{name:v.string(),date:v.string(),venue:v.string(),time:v.string(),zone:v.string(),description:v.string(),fingerprint:v.optional(v.string()),mode:v.union(v.literal("solo"),v.literal("friends"))},handler:async(ctx,a)=>{
+export const create=mutation({args:{name:v.string(),date:v.string(),venue:v.string(),time:v.string(),zone:v.string(),description:v.string(),endAt:v.optional(v.number()),fingerprint:v.optional(v.string()),mode:v.union(v.literal("solo"),v.literal("friends"))},handler:async(ctx,a)=>{
   const u=await user(ctx);
   const name=a.name.trim().slice(0,120),venue=a.venue.trim().slice(0,240);
   if(!name||!venue||!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||!Number.isFinite(Date.parse(a.date+"T12:00:00Z"))||new Date(a.date+"T12:00:00Z").toISOString().slice(0,10)!==a.date)throw new Error("Enter a valid name, date and venue.");
   if(a.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(a.time))throw new Error("Enter a valid time.");
   try{new Intl.DateTimeFormat("en",{timeZone:a.zone});}catch{throw new Error("Invalid time zone.");}
+  const start=eventInstant(a.date,a.time,a.zone);
+  if(a.endAt!==undefined&&(!Number.isFinite(a.endAt)||a.endAt<= (start??eventInstant(a.date,"00:00",a.zone)??Infinity)))throw new Error("End time must follow the event start.");
   if(a.fingerprint){
     const old=await ctx.db.query("playBetaEvents").withIndex("by_owner_fingerprint",q=>q.eq("owner",u.tokenIdentifier).eq("fingerprint",a.fingerprint)).collect();
     const existing=old.find(r=>!r.deleted);if(existing){await ctx.db.patch(existing._id,{mode:a.mode});return existing.experienceId;}
   }
-  const eventId=await ctx.db.insert("experienceEvents",{name,venue,date:a.date,time:a.time,zone:a.zone,organizer:u.tokenIdentifier,guide:"",mapUrl:"",description:a.description.slice(0,2000),beta:true,status:"scheduled"});
+  const eventId=await ctx.db.insert("experienceEvents",{name,venue,date:a.date,time:a.time,zone:a.zone,organizer:u.tokenIdentifier,guide:"",mapUrl:"",description:a.description.slice(0,2000),beta:true,status:"scheduled",...(a.endAt!==undefined?{endAt:a.endAt}:{})});
   const experienceId=await ctx.db.insert("sharedExperiences",{eventId,owner:u.tokenIdentifier,title:name});
   const avatar=u.pictureUrl||u.picture;
   await ctx.db.insert("experienceMembers",{experienceId,owner:u.tokenIdentifier,name:String(u.name||"Tocket user").slice(0,80),...(typeof avatar==="string"&&avatar.startsWith("https://")?{avatar}:{})});
   for(const c of makeChallenges())await ctx.db.insert("experienceChallenges",{experienceId,...c});
   await ctx.db.insert("playBetaEvents",{owner:u.tokenIdentifier,eventId,experienceId,mode:a.mode,deleted:false,...(a.fingerprint?{fingerprint:a.fingerprint}:{})});
   return experienceId;
+}});
+
+export const setEnd=mutation({args:{experienceId:v.id("sharedExperiences"),endAt:v.number()},handler:async(ctx,a)=>{
+  const u=await user(ctx),group=await ctx.db.get(a.experienceId);
+  if(!group||group.owner!==u.tokenIdentifier)throw new Error("Experience unavailable.");
+  const event=await ctx.db.get(group.eventId);
+  if(!event?.beta||!Number.isFinite(a.endAt))throw new Error("End time unavailable.");
+  const start=eventInstant(event.date,event.time,event.zone)??eventInstant(event.date,"00:00",event.zone);
+  if(start===null||a.endAt<=start)throw new Error("End time must follow the event start.");
+  await ctx.db.patch(event._id,{endAt:a.endAt,wrappedRevision:(event.wrappedRevision||0)+1});
 }});
 export const poster=mutation({args:{experienceId:v.id("sharedExperiences"),mediaId:v.id("experienceMedia")},handler:async(ctx,a)=>{
   const u=await user(ctx);

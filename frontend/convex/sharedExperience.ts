@@ -75,12 +75,13 @@ export const view=query({args:{id:v.id("sharedExperiences")},handler:async(ctx,{
   const media=await ctx.db.query("experienceMedia").withIndex("by_group",q=>q.eq("experienceId",id)).collect();
   const today=localParts(Date.now(),event.zone).date;
   const beta=event.beta?await ctx.db.query("playBetaEvents").withIndex("by_event",q=>q.eq("eventId",event._id)).first():null;
-  return {id,betaMode:beta?.mode,admitted:!!pass?.admitted,confirmed:!!pass?.confirmedAt,stage:event.beta?"Play Beta · Unverified":event.demo&&demoEnabled()?"Demo":today<event.date?"Before event":today>event.date?"After event":pass?.confirmedAt?"Attendance confirmed":"Event day",event:{id:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,zone:event.zone,guide:event.guide,description:event.description,coverUrl:event.coverUrl,demo:event.demo,beta:event.beta},owner:g.owner===u.tokenIdentifier,
+  const wrappedReady=!!event.endAt&&Date.now()>=event.endAt&&(event.beta?!!beta:!!pass?.confirmedAt);
+  return {id,betaMode:beta?.mode,wrappedReady,ticketId:pass?.ticketId,admitted:!!pass?.admitted,confirmed:!!pass?.confirmedAt,stage:event.beta?"Play Beta · Unverified":event.demo&&demoEnabled()?"Demo":today<event.date?"Before event":today>event.date?"After event":pass?.confirmedAt?"Attendance confirmed":"Event day",event:{id:event._id,name:event.name,date:event.date,time:event.time,venue:event.venue,zone:event.zone,guide:event.guide,description:event.description,coverUrl:event.coverUrl,demo:event.demo,beta:event.beta},owner:g.owner===u.tokenIdentifier,
     members:members.map(m=>({owner:m.owner,name:m.name,avatar:m.avatar})),
     invites:invites.map(i=>({id:i._id,status:i.status,target:i.target?members.find(m=>m.owner===i.target)?.name||"Invited friend":"Share link"})),
     board:board.map(c=>({id:c._id,number:c.number,category:c.category,phase:c.phase,locked:!phaseAllowed(event,c.phase,pass,Date.now()),
       revealed:!!c.revealedAt,...(c.revealedAt?{prompt:c.prompt,method:c.method,revealedBy:c.revealedBy,revealedAt:c.revealedAt}:{})})),
-    progress:progress.map(p=>({challengeId:p.challengeId,owner:p.owner,startedAt:p.startedAt,completedAt:p.completedAt,...(p.owner===u.tokenIdentifier?{response:p.response,mediaId:p.mediaId}:{})})),
+    progress:progress.map(p=>({challengeId:p.challengeId,owner:p.owner,mine:p.owner===u.tokenIdentifier,startedAt:p.startedAt,completedAt:p.completedAt,...(p.owner===u.tokenIdentifier?{response:p.response,mediaId:p.mediaId}:{})})),
     media:media.filter(m=>!m.purpose&&(m.visibility==="group"||m.owner===u.tokenIdentifier)).map(m=>({id:m._id,storageId:m.storageId,owner:m.owner,mine:m.owner===u.tokenIdentifier,visibility:m.visibility,caption:m.caption,mime:m.mime,challengeId:m.challengeId,createdAt:m.createdAt}))};
 }});
 export const invite=mutation({args:{id:v.optional(v.id("sharedExperiences")),target:v.optional(v.string()),token:v.string()},handler:async(ctx,a)=>{
