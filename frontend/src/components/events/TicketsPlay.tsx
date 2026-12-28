@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
-import { Gamepad2, Play, Users, Check } from 'lucide-react';
+import { Play, Users, Check } from 'lucide-react';
 import { eventEnabled, eventRef } from './EventExperience';
 import { WrappedEntry } from './TocketWrapped';
 import { EventArtwork } from '../EventArtwork';
@@ -57,8 +57,7 @@ export function TicketsPlay({onOpenTicket}:{onOpenTicket:(id:string)=>void}) {
   }
   return <div className="mx-auto max-w-3xl space-y-6">
     <header className="flex items-start gap-4 border-b border-black/10 pb-6 dark:border-white/10">
-      <span className="rounded-2xl bg-blue-500/10 p-3 text-blue-600 dark:text-blue-400"><Gamepad2 className="h-6 w-6"/></span>
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-blue-600 dark:text-blue-400">Your experiences</p>
+      <div><p className="text-xs font-semibold uppercase tracking-widest text-black dark:text-white">Your experiences</p>
         <h1 className="mt-1 text-3xl font-bold tracking-tight sm:text-4xl">Play</h1>
         <p className="mt-2 text-sm opacity-70">A ticket gets you ready. Check in at the event to unlock your experience.</p>
       </div>
