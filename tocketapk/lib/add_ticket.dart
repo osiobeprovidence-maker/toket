@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import 'backend.dart';
@@ -104,6 +106,71 @@ class _AddTicketState extends State<AddTicket> {
             icon: const Icon(Icons.attach_file),
             label: Text(file?['name'] ?? 'Attach image or PDF'),
           ),
+          if (file != null) ...[
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    if ((file!['mimeType'] ?? '').toString().startsWith(
+                          'image/',
+                        ) &&
+                        file!['bytes'] is Uint8List)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.memory(
+                          file!['bytes'] as Uint8List,
+                          width: 70,
+                          height: 70,
+                          fit: BoxFit.contain,
+                        ),
+                      )
+                    else
+                      const SizedBox(
+                        width: 70,
+                        height: 70,
+                        child: Center(
+                          child: Icon(
+                            Icons.picture_as_pdf_outlined,
+                            size: 34,
+                            color: blue,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            file!['name']?.toString() ?? 'Ticket attachment',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          Text(
+                            'Check the details against your ticket before saving.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: mutedColor(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove attachment',
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => file = null),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           field(event, 'Event name'),
           OutlinedButton(

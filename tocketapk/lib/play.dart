@@ -75,9 +75,18 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
         'ticketId': event['ticketId'],
         'mode': selectedMode,
       }, mutation: true);
-      final id = await widget.backend.call('sharedExperience:create', {
-        'eventId': event['eventId'],
-      }, mutation: true);
+      final spaces = asList(
+        await widget.backend.call('sharedExperience:mine', {}),
+      );
+      final existing = spaces
+          .whereType<Map>()
+          .where((space) => space['eventId'] == event['eventId'])
+          .firstOrNull;
+      final id = existing == null
+          ? await widget.backend.call('sharedExperience:create', {
+              'eventId': event['eventId'],
+            }, mutation: true)
+          : (existing['id'] ?? existing['_id']);
       if (!mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -315,7 +324,11 @@ class _TicketsPlayPageState extends State<TicketsPlayPage> {
               onOpen: (group, mode) async {
                 await Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
-                    builder: (_) => PlayBoard(backend: widget.backend, group: group, mode: mode),
+                    builder: (_) => PlayBoard(
+                      backend: widget.backend,
+                      group: group,
+                      mode: mode,
+                    ),
                   ),
                 );
               },
@@ -344,6 +357,8 @@ class PlayBoard extends StatefulWidget {
 class _PlayBoardState extends State<PlayBoard> {
   Map<String, dynamic>? data;
   String error = '', response = '', mediaId = '', selected = '';
+  final Map<String, String> responseDrafts = {};
+  final Map<String, String> mediaDrafts = {};
   bool busy = false, shared = false;
   int section = 0;
   final Map<String, Future<dynamic>> media = {};
@@ -385,27 +400,33 @@ class _PlayBoardState extends State<PlayBoard> {
     }
   }
 
-  Future<void> pick(dynamic challenge) => run(() async {
-    final id = challenge['revealed'] == true
-        ? challenge['id']
-        : await api.call('sharedExperience:reveal', {
-            'id': widget.group,
-            'number': challenge['number'],
-          }, mutation: true);
-    if (mounted)
-      setState(() {
-        selected = id;
-        response = '';
-        mediaId = '';
+  Future<void> pick(dynamic challenge, {bool closeNavigation = false}) =>
+      run(() async {
+        final id = challenge['revealed'] == true
+            ? challenge['id']
+            : await api.call('sharedExperience:reveal', {
+                'id': widget.group,
+                'number': challenge['number'],
+              }, mutation: true);
+        if (mounted)
+          setState(() {
+            selected = id;
+            response = responseDrafts[id] ?? '';
+            mediaId = mediaDrafts[id] ?? '';
+            if (closeNavigation) selected = id;
+          });
       });
-  });
   Future<void> upload({String? challenge}) => run(() async {
     final id = await api.uploadPlayMedia(
       widget.group,
       shared ? 'group' : 'private',
       challenge: challenge,
     );
-    if (mounted && id.isNotEmpty) setState(() => mediaId = id);
+    if (mounted && id.isNotEmpty)
+      setState(() {
+        mediaId = id;
+        if (challenge != null) mediaDrafts[challenge] = id;
+      });
   });
 
   String savedMediaFor(dynamic challenge) {
@@ -413,13 +434,17 @@ class _PlayBoardState extends State<PlayBoard> {
     final method = challenge['method'];
     if (method != 'photo' && method != 'video') return '';
     for (final item in asList(data?['media']).reversed) {
-      if (item['mine'] == true && item['challengeId'] == challenge['id'] &&
-          (item['mime'] ?? '').toString().startsWith(method == 'photo' ? 'image/' : 'video/')) {
+      if (item['mine'] == true &&
+          item['challengeId'] == challenge['id'] &&
+          (item['mime'] ?? '').toString().startsWith(
+            method == 'photo' ? 'image/' : 'video/',
+          )) {
         return item['id'].toString();
       }
     }
     return '';
   }
+
   Future<void> complete() => run(() async {
     await api.call('sharedExperience:progress', {
       'id': widget.group,
@@ -458,6 +483,218 @@ class _PlayBoardState extends State<PlayBoard> {
     value: shared,
     onChanged: (v) => setState(() => shared = v),
   );
+  bool isComplete(dynamic c) => asList(data?['progress']).any(
+    (p) =>
+        p['challengeId'] == c['id'] &&
+        p['mine'] == true &&
+        p['completedAt'] != null,
+  );
+
+  Future<void> openChallenge(dynamic initial) async {
+    if (initial['revealed'] != true && initial['locked'] == true) return;
+    final challengeId = initial['revealed'] == true
+        ? initial['id']
+        : await api.call('sharedExperience:reveal', {
+            'id': widget.group,
+            'number': initial['number'],
+          }, mutation: true);
+    if (!mounted) return;
+    response = responseDrafts[challengeId.toString()] ?? '';
+    mediaId = mediaDrafts[challengeId.toString()] ?? '';
+    setState(() => selected = challengeId.toString());
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) {
+          final board = asList(data?['board']);
+          final current = board.where((c) => c['id'] == selected).firstOrNull;
+          if (current == null) return const SizedBox.shrink();
+          final available = board
+              .where((c) => c['locked'] != true || c['revealed'] == true)
+              .toList();
+          final index = available.indexWhere((c) => c['id'] == selected);
+          Future<void> go(dynamic c) async {
+            await pick(c);
+            if (context.mounted) update(() {});
+          }
+
+          final eligible = available
+              .where((c) => !isComplete(c) && c['id'] != selected)
+              .toList();
+          return AlertDialog(
+            title: Text('Challenge #${current['number']}'),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isComplete(current)
+                          ? 'Completed'
+                          : current['category'].toString(),
+                      style: const TextStyle(
+                        color: blue,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      current['prompt'] ?? '',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    if (current['method'] == 'text' &&
+                        !isComplete(current)) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        key: ValueKey(selected),
+                        initialValue: response,
+                        maxLines: 3,
+                        maxLength: 2000,
+                        onChanged: (v) {
+                          response = v;
+                          responseDrafts[selected] = v;
+                          update(() {});
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Your response',
+                        ),
+                      ),
+                    ],
+                    if ((current['method'] == 'photo' ||
+                            current['method'] == 'video') &&
+                        !isComplete(current)) ...[
+                      visibility(),
+                      OutlinedButton(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                await upload(challenge: selected);
+                                if (context.mounted) update(() {});
+                              },
+                        child: Text(
+                          mediaId.isEmpty
+                              ? 'Choose and upload media'
+                              : 'Media uploaded',
+                        ),
+                      ),
+                    ],
+                    if (error.isNotEmpty)
+                      Text(error, style: const TextStyle(color: Colors.red)),
+                    if (!isComplete(current))
+                      FilledButton(
+                        onPressed:
+                            busy ||
+                                (current['method'] == 'text' &&
+                                    response.trim().isEmpty) ||
+                                ((current['method'] == 'photo' ||
+                                        current['method'] == 'video') &&
+                                    mediaId.isEmpty &&
+                                    savedMediaFor(current).isEmpty)
+                            ? null
+                            : () async {
+                                if (mediaId.isEmpty)
+                                  mediaId = savedMediaFor(current);
+                                try {
+                                  await api.call('sharedExperience:progress', {
+                                    'id': widget.group,
+                                    'challengeId': selected,
+                                    'complete': true,
+                                    if (response.trim().isNotEmpty)
+                                      'response': response.trim(),
+                                    if (mediaId.isNotEmpty) 'mediaId': mediaId,
+                                  }, mutation: true);
+                                  await refresh();
+                                  responseDrafts.remove(selected);
+                                  mediaDrafts.remove(selected);
+                                  if (!context.mounted) return;
+                                  update(() {});
+                                } catch (e) {
+                                  if (context.mounted)
+                                    setState(() => error = errorText(e));
+                                  update(() {});
+                                }
+                              },
+                        child: const Text('Mark complete'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: busy || index <= 0
+                    ? null
+                    : () => go(available[index - 1]),
+                child: const Text('Previous'),
+              ),
+              TextButton(
+                onPressed: busy || index < 0 || index >= available.length - 1
+                    ? null
+                    : () => go(available[index + 1]),
+                child: const Text('Next challenge'),
+              ),
+              TextButton(
+                onPressed: busy || eligible.isEmpty
+                    ? null
+                    : () => go(eligible[_random.nextInt(eligible.length)]),
+                child: const Text('Surprise me'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  void openResults() {
+    showTocketPanel<void>(
+      context,
+      (panel) => StatefulBuilder(
+        builder: (context, update) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const TocketHeader(
+                title: 'Activity results',
+                subtitle: 'Your saved event Moments and progress.',
+              ),
+              visibility(),
+              FilledButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        await upload();
+                        if (context.mounted) update(() {});
+                      },
+                icon: const Icon(Icons.add_a_photo_outlined),
+                label: const Text('Upload moment'),
+              ),
+              const SizedBox(height: 12),
+              if (asList(data?['media']).isEmpty)
+                const Text('No Moments saved yet.'),
+              for (final m in asList(data?['media'])) memoryCard(m),
+              if (data?['wrappedReady'] == true)
+                WrappedTicket(
+                  backend: api,
+                  ticketId: data?['event']?['beta'] == true
+                      ? 'beta:${widget.group}'
+                      : (data?['ticketId'] ?? '').toString(),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget memoryCard(dynamic m) {
     final id = m['storageId'].toString();
     final mime = (m['mime'] ?? '').toString();
@@ -509,7 +746,6 @@ class _PlayBoardState extends State<PlayBoard> {
   Widget build(BuildContext context) {
     final d = data;
     final board = asList(d?['board']);
-    final challenge = board.where((c) => c['id'] == selected).firstOrNull;
     return Scaffold(
       appBar: AppBar(title: Text(d?['event']?['name'] ?? 'Play')),
       body: d == null
@@ -574,20 +810,6 @@ class _PlayBoardState extends State<PlayBoard> {
                   Text(error, style: const TextStyle(color: Colors.red)),
                 if (busy) const LinearProgressIndicator(),
                 if (section == 0) ...[
-                  OutlinedButton(
-                    onPressed: busy
-                        ? null
-                        : () => run(() async {
-                            selected = await api.call(
-                              'sharedExperience:reveal',
-                              {'id': widget.group},
-                              mutation: true,
-                            );
-                            response = '';
-                            mediaId = '';
-                          }),
-                    child: const Text('Surprise me'),
-                  ),
                   GridView.count(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -601,7 +823,7 @@ class _PlayBoardState extends State<PlayBoard> {
                               busy ||
                                   (c['locked'] == true && c['revealed'] != true)
                               ? null
-                              : () => pick(c),
+                              : () => openChallenge(c),
                           style: FilledButton.styleFrom(
                             padding: EdgeInsets.zero,
                           ),
@@ -609,62 +831,16 @@ class _PlayBoardState extends State<PlayBoard> {
                         ),
                     ],
                   ),
-                  if (challenge != null)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '#' +
-                                  challenge['number'].toString() +
-                                  ' · ' +
-                                  challenge['category'].toString(),
-                              style: const TextStyle(color: blue),
-                            ),
-                            Text(
-                              challenge['prompt'] ?? '',
-                              style: const TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (challenge['method'] == 'text')
-                              TextField(
-                                onChanged: (v) => setState(() => response = v),
-                                maxLength: 2000,
-                                decoration: const InputDecoration(
-                                  labelText: 'Your response',
-                                ),
-                              ),
-                            if (challenge['method'] == 'photo' ||
-                                challenge['method'] == 'video') ...[
-                              visibility(),
-                              OutlinedButton(
-                                onPressed: busy
-                                    ? null
-                                    : () => upload(challenge: selected),
-                                child: Text(
-                                  mediaId.isEmpty
-                                      ? 'Choose and upload media'
-                                      : 'Media uploaded',
-                                ),
-                              ),
-                            ],
-                            FilledButton(
-                              onPressed: busy ||
-                                      (challenge['method'] == 'text' && response.trim().isEmpty) ||
-                                      ((challenge['method'] == 'photo' || challenge['method'] == 'video') &&
-                                          mediaId.isEmpty && savedMediaFor(challenge).isEmpty)
-                                  ? null : () {
-                                      if (mediaId.isEmpty) mediaId = savedMediaFor(challenge);
-                                      complete();
-                                    },
-                              child: const Text('Mark complete'),
-                            ),
-                          ],
-                        ),
+                  if (d['wrappedReady'] == true ||
+                      asList(d['media']).isNotEmpty ||
+                      asList(d['progress']).any(
+                        (p) => p['mine'] == true && p['completedAt'] != null,
+                      ))
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton(
+                        onPressed: openResults,
+                        child: const Text('View activity results'),
                       ),
                     ),
                 ] else ...[
@@ -697,7 +873,11 @@ class WrappedTicket extends StatefulWidget {
 class WrappedDestination extends StatefulWidget {
   final Backend backend;
   final String ticketId;
-  const WrappedDestination({super.key, required this.backend, required this.ticketId});
+  const WrappedDestination({
+    super.key,
+    required this.backend,
+    required this.ticketId,
+  });
   @override
   State<WrappedDestination> createState() => _WrappedDestinationState();
 }
@@ -707,36 +887,80 @@ class _WrappedDestinationState extends State<WrappedDestination> {
   String error = '';
   Timer? timer;
   @override
-  void initState() { super.initState(); load(); }
+  void initState() {
+    super.initState();
+    load();
+  }
+
   Future<void> load() async {
     try {
-      final result = asMap(await widget.backend.call('wrapped:forTicket', {'ticketId': widget.ticketId}));
+      final result = asMap(
+        await widget.backend.call('wrapped:forTicket', {
+          'ticketId': widget.ticketId,
+        }),
+      );
       if (!mounted) return;
-      setState(() { story = result; error = ''; });
+      setState(() {
+        story = result;
+        error = '';
+      });
       if (result['state'] == 'processing') {
-        await widget.backend.call('wrapped:ensure', {'ticketId': widget.ticketId}, mutation: true);
+        await widget.backend.call('wrapped:ensure', {
+          'ticketId': widget.ticketId,
+        }, mutation: true);
         timer?.cancel();
         if (mounted) timer = Timer(const Duration(seconds: 20), load);
       }
-    } catch (e) { if (mounted) setState(() => error = errorText(e)); }
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    }
   }
+
   @override
-  void dispose() { timer?.cancel(); super.dispose(); }
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (story['state'] == 'ready') return WrappedStory(backend: widget.backend, ticketId: widget.ticketId, story: story);
-    return Scaffold(appBar: AppBar(title: const Text('Tocket Wrapped')), body: Center(
-      child: story.isEmpty && error.isEmpty ? const CircularProgressIndicator() :
-        TextButton(onPressed: () async {
-          if (story['state'] == 'failed') {
-            try { await widget.backend.call('wrapped:ensure', {'ticketId': widget.ticketId}, mutation: true); }
-            catch (e) { if (mounted) setState(() => error = errorText(e)); return; }
-          }
-          await load();
-        }, child: Text(error.isNotEmpty ? 'Retry · '+error :
-          story['state'] == 'processing' ? 'Preparing Wrapped… Refresh' :
-          story['state'] == 'failed' ? 'Retry generation' : 'Wrapped unavailable · Retry')),
-    ));
+    if (story['state'] == 'ready')
+      return WrappedStory(
+        backend: widget.backend,
+        ticketId: widget.ticketId,
+        story: story,
+      );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Tocket Wrapped')),
+      body: Center(
+        child: story.isEmpty && error.isEmpty
+            ? const CircularProgressIndicator()
+            : TextButton(
+                onPressed: () async {
+                  if (story['state'] == 'failed') {
+                    try {
+                      await widget.backend.call('wrapped:ensure', {
+                        'ticketId': widget.ticketId,
+                      }, mutation: true);
+                    } catch (e) {
+                      if (mounted) setState(() => error = errorText(e));
+                      return;
+                    }
+                  }
+                  await load();
+                },
+                child: Text(
+                  error.isNotEmpty
+                      ? 'Retry · ' + error
+                      : story['state'] == 'processing'
+                      ? 'Preparing Wrapped… Refresh'
+                      : story['state'] == 'failed'
+                      ? 'Retry generation'
+                      : 'Wrapped unavailable · Retry',
+                ),
+              ),
+      ),
+    );
   }
 }
 
@@ -786,13 +1010,16 @@ class _WrappedTicketState extends State<WrappedTicket> {
       return TextButton(onPressed: load, child: const Text('Retry Wrapped'));
     if (story['state'] == 'processing')
       return const Text('Preparing your Tocket Wrapped…');
-    if (story['state'] == 'failed') return TextButton(
-      onPressed: () async {
-        await widget.backend.call('wrapped:ensure', {'ticketId': widget.ticketId}, mutation: true);
-        await load();
-      },
-      child: const Text('Retry Wrapped generation'),
-    );
+    if (story['state'] == 'failed')
+      return TextButton(
+        onPressed: () async {
+          await widget.backend.call('wrapped:ensure', {
+            'ticketId': widget.ticketId,
+          }, mutation: true);
+          await load();
+        },
+        child: const Text('Retry Wrapped generation'),
+      );
     if (story['state'] != 'ready') return const SizedBox.shrink();
     return FilledButton(
       onPressed: () => Navigator.of(context).push(
@@ -1189,11 +1416,23 @@ class _WrappedStoryState extends State<WrappedStory> {
                   final slide = slides[page];
                   final lines = slide['memory'] != null
                       ? [widget.story['name'].toString(), 'Your event moment']
-                      : asList(slide['lines']).map((e) => e.toString()).toList();
+                      : asList(slide['lines'])
+                            .map((e) => e.toString())
+                            .toList();
                   try {
-                    await showWrappedExport(context, slide['title'].toString(), lines, widget.story['beta'] == true);
+                    await showWrappedExport(
+                      context,
+                      slide['title'].toString(),
+                      lines,
+                      widget.story['beta'] == true,
+                    );
                   } catch (_) {
-                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not generate image.')));
+                    if (context.mounted)
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Could not generate image.'),
+                        ),
+                      );
                   }
                 },
                 child: const Text('Download / share image'),

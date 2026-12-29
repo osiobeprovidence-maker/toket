@@ -647,127 +647,385 @@ class _ChatPageState extends State<ChatPage> {
     final description = TextEditingController();
     final friends = List<dynamic>.from(await optional('contacts:friends'));
     final selected = <String>{};
+    final searchPeople = TextEditingController();
+    final phone = TextEditingController();
     Map<String, dynamic>? picture;
-    final created = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, refresh) => AlertDialog(
-          title: const Text('Create a group'),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: name,
-                    autofocus: true,
-                    maxLength: 60,
-                    decoration: const InputDecoration(labelText: 'Group name'),
+    var creating = false;
+    var validation = '';
+    final created = await showTocketPanel<bool>(
+      context,
+      (sheet) => StatefulBuilder(
+        builder: (context, refresh) {
+          final query = searchPeople.text.trim().toLowerCase();
+          final filtered = friends.where((raw) {
+            if (raw is! Map) return false;
+            final label =
+                '${raw['name'] ?? raw['displayName'] ?? ''} ${raw['email'] ?? ''}'
+                    .toLowerCase();
+            return query.isEmpty || label.contains(query);
+          }).toList();
+          return SizedBox(
+            height: MediaQuery.sizeOf(context).height * .88,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Create Group',
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              'Create a group and invite your connections.',
+                              style: TextStyle(color: mutedColor(context)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: creating ? null : () => Navigator.pop(sheet),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
                   ),
-                  TextField(
-                    controller: description,
-                    maxLength: 500,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Description (optional)',
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final file = await picker.pickImage(
-                        source: ImageSource.gallery,
-                      );
-                      if (file == null) return;
-                      final bytes = await file.readAsBytes();
-                      if (bytes.length > 5 * 1024 * 1024) {
-                        if (mounted)
-                          ScaffoldMessenger.of(this.context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Choose a group picture smaller than 5 MB.',
+                ),
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      TextField(
+                        controller: name,
+                        maxLength: 60,
+                        decoration: const InputDecoration(
+                          labelText: 'Group name',
+                          hintText: 'Give your group a name',
+                        ),
+                      ),
+                      TextField(
+                        controller: description,
+                        maxLength: 500,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Description (optional)',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          if (picture != null)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.memory(
+                                picture!['bytes'] as Uint8List,
+                                width: 54,
+                                height: 54,
+                                fit: BoxFit.cover,
                               ),
                             ),
-                          );
-                        return;
-                      }
-                      picture = {
-                        'bytes': bytes,
-                        'mime': file.mimeType ?? 'image/jpeg',
-                      };
-                      refresh(() {});
-                    },
-                    icon: const Icon(Icons.image_outlined),
-                    label: Text(
-                      picture == null ? 'Group picture' : 'Picture ready',
-                    ),
-                  ),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 10),
-                      child: Text('Choose connections to invite'),
-                    ),
-                  ),
-                  for (final raw in friends)
-                    if (raw is Map)
-                      CheckboxListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(raw['name'] ?? 'Tocket friend'),
-                        value: selected.contains(raw['owner']?.toString()),
-                        onChanged: (value) => refresh(() {
-                          final id = raw['owner']?.toString();
-                          if (id == null) return;
-                          if (value == true)
-                            selected.add(id);
-                          else
-                            selected.remove(id);
-                        }),
+                          if (picture != null) const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: creating
+                                  ? null
+                                  : () async {
+                                      final file = await picker.pickImage(
+                                        source: ImageSource.gallery,
+                                      );
+                                      if (file == null) return;
+                                      final bytes = await file.readAsBytes();
+                                      if (bytes.length > 5 * 1024 * 1024) {
+                                        if (mounted)
+                                          ScaffoldMessenger.of(this.context)
+                                              .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Choose a group picture smaller than 5 MB.',
+                                                  ),
+                                                ),
+                                              );
+                                        return;
+                                      }
+                                      picture = {
+                                        'bytes': bytes,
+                                        'mime': file.mimeType ?? 'image/jpeg',
+                                      };
+                                      refresh(() {});
+                                    },
+                              icon: const Icon(Icons.image_outlined),
+                              label: Text(
+                                picture == null
+                                    ? 'Add group image'
+                                    : 'Change image',
+                              ),
+                            ),
+                          ),
+                          if (picture != null)
+                            IconButton(
+                              tooltip: 'Remove image',
+                              onPressed: creating
+                                  ? null
+                                  : () => refresh(() => picture = null),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                        ],
                       ),
-                ],
-              ),
+                      const SizedBox(height: 22),
+                      Text(
+                        'Invite connections · ${selected.length} selected',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: searchPeople,
+                        onChanged: (_) => refresh(() {}),
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.search),
+                          hintText: 'Search connections',
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: phone,
+                              keyboardType: TextInputType.phone,
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.phone_outlined),
+                                hintText: 'Phone with country code',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          IconButton.filledTonal(
+                            tooltip: 'Find by phone',
+                            onPressed: () async {
+                              final number = phone.text.trim();
+                              if (number.isEmpty) return;
+                              try {
+                                final results = await api.call(
+                                  'contacts:match',
+                                  {
+                                    'phones': [number],
+                                  },
+                                );
+                                if (!context.mounted) return;
+                                refresh(() {
+                                  if (results is List)
+                                    for (final person
+                                        in results.whereType<Map>()) {
+                                      if (!friends.any(
+                                        (f) =>
+                                            f is Map &&
+                                            f['owner'] == person['owner'],
+                                      ))
+                                        friends.add(person);
+                                    }
+                                  validation =
+                                      results is List && results.isNotEmpty
+                                      ? ''
+                                      : 'No discoverable Tocket connection found for that number.';
+                                  searchPeople.clear();
+                                });
+                              } catch (e) {
+                                if (context.mounted)
+                                  refresh(() => validation = errorText(e));
+                              }
+                            },
+                            icon: const Icon(Icons.search),
+                          ),
+                          IconButton(
+                            tooltip: 'Import a contact',
+                            onPressed: () async {
+                              try {
+                                final number = await Backend.channel
+                                    .invokeMethod<String>('pickGroupContact');
+                                if (number == null || number.isEmpty) return;
+                                phone.text = number;
+                                final results = await api.call(
+                                  'contacts:match',
+                                  {
+                                    'phones': [number],
+                                  },
+                                );
+                                if (!context.mounted) return;
+                                refresh(() {
+                                  if (results is List)
+                                    for (final person
+                                        in results.whereType<Map>()) {
+                                      if (!friends.any(
+                                        (f) =>
+                                            f is Map &&
+                                            f['owner'] == person['owner'],
+                                      ))
+                                        friends.add(person);
+                                    }
+                                  validation =
+                                      results is List && results.isNotEmpty
+                                      ? ''
+                                      : 'No discoverable Tocket connection found for that contact.';
+                                });
+                              } catch (e) {
+                                if (context.mounted)
+                                  refresh(() => validation = errorText(e));
+                              }
+                            },
+                            icon: const Icon(Icons.contacts_outlined),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (filtered.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Text(
+                            friends.isEmpty
+                                ? 'Add connections before creating a group.'
+                                : 'No connections match your search.',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      for (final raw in filtered)
+                        CheckboxListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          secondary: CircleAvatar(
+                            backgroundImage:
+                                raw['avatarUrl'] is String &&
+                                    (raw['avatarUrl'] as String).isNotEmpty
+                                ? NetworkImage(raw['avatarUrl'] as String)
+                                : null,
+                            child:
+                                raw['avatarUrl'] is String &&
+                                    (raw['avatarUrl'] as String).isNotEmpty
+                                ? null
+                                : Text(
+                                    (raw['name'] ?? raw['displayName'] ?? 'T')
+                                        .toString()
+                                        .characters
+                                        .first
+                                        .toUpperCase(),
+                                  ),
+                          ),
+                          title: Text(
+                            raw['name'] ??
+                                raw['displayName'] ??
+                                'Tocket connection',
+                          ),
+                          subtitle: raw['email'] == null
+                              ? null
+                              : Text(raw['email'].toString()),
+                          value: selected.contains(raw['owner']?.toString()),
+                          onChanged: creating
+                              ? null
+                              : (value) => refresh(() {
+                                  final id = raw['owner']?.toString();
+                                  if (id == null) return;
+                                  if (value == true)
+                                    selected.add(id);
+                                  else
+                                    selected.remove(id);
+                                }),
+                        ),
+                      if (validation.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            validation,
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: creating
+                            ? null
+                            : () async {
+                                if (name.text.trim().length < 2) {
+                                  refresh(
+                                    () => validation = 'Enter a group name with at least 2 characters.',
+                                  );
+                                  return;
+                                }
+                                if (selected.isEmpty) {
+                                  refresh(
+                                    () => validation = 'Choose at least one connection to invite.',
+                                  );
+                                  return;
+                                }
+                                refresh(() => creating = true);
+                                try {
+                                  String? avatarStorageId;
+                                  if (picture != null) {
+                                    final url = await api.call(
+                                      'chats:uploadUrl',
+                                      {},
+                                      mutation: true,
+                                    ) as String;
+                                    final uploaded = await api.request(
+                                      url,
+                                      bytes: picture!['bytes'] as Uint8List,
+                                      contentType: picture!['mime'] as String,
+                                    );
+                                    avatarStorageId = uploaded['storageId']
+                                        ?.toString();
+                                  }
+                                  final id = await api.call('circles:create', {
+                                    'name': name.text.trim(),
+                                    'description': description.text.trim(),
+                                    'type': 'friends',
+                                    'discoverable': false,
+                                    'allowInvites': true,
+                                    'members': selected.toList(),
+                                    if (avatarStorageId != null)
+                                      'avatarStorageId': avatarStorageId,
+                                  }, mutation: true);
+                                  if (sheet.mounted)
+                                    Navigator.pop(sheet, id.toString());
+                                } catch (e) {
+                                  if (sheet.mounted)
+                                    refresh(() {
+                                      creating = false;
+                                      validation = errorText(e);
+                                    });
+                                }
+                              },
+                        child: Text(creating ? 'Creating…' : 'Create Group'),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Create group'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
-    if (created != true || name.text.trim().length < 2) {
+    searchPeople.dispose();
+    phone.dispose();
+    if (created is! String) {
       name.dispose();
       description.dispose();
       return;
     }
     try {
-      String? avatarStorageId;
-      if (picture != null) {
-        final url =
-            await api.call('chats:uploadUrl', {}, mutation: true) as String;
-        final uploaded = await api.request(
-          url,
-          bytes: picture!['bytes'] as Uint8List,
-          contentType: picture!['mime'] as String,
-        );
-        avatarStorageId = uploaded['storageId']?.toString();
-      }
-      final id = await api.call('circles:create', {
-        'name': name.text.trim(),
-        'description': description.text.trim(),
-        'type': 'friends',
-        'discoverable': false,
-        'allowInvites': true,
-        'members': selected.toList(),
-        if (avatarStorageId != null) 'avatarStorageId': avatarStorageId,
-      }, mutation: true);
+      final id = created;
       await load();
       final circle = groups.whereType<Map>().cast<Map>().firstWhere(
         (item) => item['_id'] == id,
@@ -1650,4 +1908,3 @@ class _ChatMediaState extends State<ChatMedia> {
     );
   }
 }
-

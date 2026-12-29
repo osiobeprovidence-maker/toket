@@ -117,6 +117,24 @@ class MainActivity : FlutterActivity() {
           "savePreferences" -> { getSharedPreferences("display_preferences", MODE_PRIVATE).edit().putString("value", call.arguments as String).apply(); result.success(true) }
           "takeOpenInbox" -> { val open = intent.getBooleanExtra("openInbox", false); intent.removeExtra("openInbox"); result.success(open) }
           "openProfileWeb" -> { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://tocket.vercel.app/profile"))); result.success(true) }
+          "openWebRoute" -> {
+            val route = (call.arguments as? String ?: "/profile").trim()
+            val safeRoute = if (route.startsWith("/") && !route.startsWith("//")) route else "/profile"
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://tocket.vercel.app" + safeRoute)))
+            result.success(true)
+          }
+          "openTicketFile" -> {
+            val args = call.arguments as Map<*, *>
+            val bytes = args["bytes"] as ByteArray
+            val name = (args["name"] as? String ?: "tocket-ticket.pdf").replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val mime = args["mimeType"] as? String ?: "application/pdf"
+            val dir = java.io.File(cacheDir, "ticket").apply { mkdirs() }
+            val file = java.io.File(dir, name).apply { writeBytes(bytes) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".wrappedfiles", file)
+            val view = Intent(Intent.ACTION_VIEW).apply { setDataAndType(uri, mime); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            startActivity(Intent.createChooser(view, "Open original ticket"))
+            result.success(true)
+          }
           "saveSession" -> { SessionVault.write(this, call.arguments as String); result.success(true) }
           "loadSession" -> result.success(SessionVault.read(this))
           "clearSession" -> { SessionVault.clear(this); result.success(true) }

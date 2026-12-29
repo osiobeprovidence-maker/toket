@@ -36,7 +36,18 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
   bool loading = true, admin = false, notifications = false;
   String error = '', walletSearch = '', historySearch = '', year = 'All years';
   String? avatar;
-  List<dynamic> tickets = [], notices = [];
+  List<dynamic> tickets = [], notices = [], activities = [];
+  String inboxCategory = 'All', inboxReadFilter = 'All';
+  bool inboxSettingsOpen = false;
+  Map<String, dynamic> inboxPrefs = {
+    'ticketNotifications': true,
+    'dayBefore': true,
+    'eventDay': true,
+    'likesComments': true,
+    'socialInteractions': true,
+    'announcements': true,
+    'pushNotifications': true,
+  };
   Map<String, dynamic> access = {}, dashboard = {};
   final Map<String, Future<Uint8List?>> images = {};
   @override
@@ -83,6 +94,11 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       final results = await Future.wait([
         api.call('wallet:list', {}),
         optional(api.call('notifications:list', {}), <dynamic>[]),
+        optional(api.call('activityCentre:inbox', {}), <dynamic>[]),
+        optional(
+          api.call('notifications:getPreferences', {}),
+          <String, dynamic>{},
+        ),
         optional(api.call('admin:access', {}), <String, dynamic>{}),
         optional(api.call('avatars:get', {})),
         optional(api.profileInfo()),
@@ -92,7 +108,7 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
         ),
       ]);
       if (!mounted) return;
-      final profile = results[4];
+      final profile = results[6];
       if (profile is Map &&
           profile['displayName'] is String &&
           (profile['displayName'] as String).isNotEmpty) {
@@ -101,9 +117,14 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       setState(() {
         tickets = List<dynamic>.from(results[0]?['tickets'] ?? []);
         notices = List<dynamic>.from(results[1] ?? []);
-        access = Map<String, dynamic>.from(results[2] ?? {});
-        avatar = results[3] as String?;
-        notifications = results[5] == true;
+        activities = List<dynamic>.from(results[2] ?? []);
+        inboxPrefs = {
+          ...inboxPrefs,
+          ...Map<String, dynamic>.from(results[3] ?? {}),
+        };
+        access = Map<String, dynamic>.from(results[4] ?? {});
+        avatar = results[5] as String?;
+        notifications = results[7] == true;
         admin = access['isSuperAdmin'] == true;
         loading = false;
         error = '';
@@ -125,7 +146,10 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       if (t['attended'] == true || t['isSample'] == true) continue;
       final d = ticketDate(t['eventDate']);
       if (d == null) continue;
-      final match = RegExp(r'^(\d{1,2}):(\d{2})\s*(AM|PM)?$', caseSensitive: false).firstMatch((t['eventTime'] ?? '').toString().trim());
+      final match = RegExp(
+        r'^(\d{1,2}):(\d{2})\s*(AM|PM)?$',
+        caseSensitive: false,
+      ).firstMatch((t['eventTime'] ?? '').toString().trim());
       if (match == null) continue;
       var hour = int.parse(match.group(1)!);
       final minute = int.parse(match.group(2)!);
@@ -136,24 +160,39 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       final midnight = DateTime(d.year, d.month, d.day);
       var morning = DateTime(d.year, d.month, d.day, 9);
       final hourBefore = start.subtract(const Duration(hours: 1));
-      if (morning.isAfter(hourBefore)) morning = hourBefore.isBefore(midnight) ? midnight : hourBefore;
+      if (morning.isAfter(hourBefore))
+        morning = hourBefore.isBefore(midnight) ? midnight : hourBefore;
       final slots = [
-        ('threeDays', start.subtract(const Duration(hours: 72)), 'Your event is in 3 days'),
-        ('dayBefore', start.subtract(const Duration(hours: 24)), 'Your event is in 1 day'),
+        (
+          'threeDays',
+          start.subtract(const Duration(hours: 72)),
+          'Your event is in 3 days',
+        ),
+        (
+          'dayBefore',
+          start.subtract(const Duration(hours: 24)),
+          'Your event is in 1 day',
+        ),
         ('eventDayMorning', morning, 'Your event is today'),
         ('eventDay', start, 'Your event is starting'),
       ];
       for (final slot in slots) {
-        final expires = slot.$1 == 'eventDay' ? start.add(const Duration(minutes: 15))
-            : slot.$1 == 'eventDayMorning' ? start : slot.$2.add(const Duration(hours: 1));
+        final expires = slot.$1 == 'eventDay'
+            ? start.add(const Duration(minutes: 15))
+            : slot.$1 == 'eventDayMorning'
+            ? start
+            : slot.$2.add(const Duration(hours: 1));
         if (!now.isBefore(expires)) continue;
         rows.add({
           'key': '${t['id']}|${dateString(d)}|${slot.$1}',
           'due': slot.$2.millisecondsSinceEpoch,
           'expires': expires.millisecondsSinceEpoch,
           'title': slot.$3,
-          'body': (t['eventName'] ?? 'Your event').toString() +
-              (t['venue'] == null || t['venue'] == '' ? '' : ' · ' + t['venue'].toString()),
+          'body':
+              (t['eventName'] ?? 'Your event').toString() +
+              (t['venue'] == null || t['venue'] == ''
+                  ? ''
+                  : ' · ' + t['venue'].toString()),
         });
       }
     }
@@ -259,24 +298,266 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
     if (file == null || file['storageId'] == null) return;
     final bytes = await api.fileBytes(file['storageId']);
     if (!mounted) return;
+    if (file['mimeType'].toString() == 'application/pdf') {
+      await Backend.channel.invokeMethod('openTicketFile', {
+        'bytes': bytes,
+        'name': file['name'] ?? 'tocket-ticket.pdf',
+        'mimeType': 'application/pdf',
+      });
+      return;
+    }
     await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text(file['name'] ?? 'Original ticket'),
-        content: file['mimeType'].toString().startsWith('image/')
-            ? Image.memory(bytes, fit: BoxFit.contain)
-            : const Text(
-                'This attachment is a PDF. Open it from your web wallet to view it.',
+      builder: (c) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      file['name'] ?? 'Original ticket',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(c),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
               ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Close'),
-          ),
-        ],
+            ),
+            Flexible(
+              child: InteractiveViewer(
+                child: Image.memory(bytes, fit: BoxFit.contain),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+        ),
       ),
     );
   });
+
+  Future<void> editTicket(Map<String, dynamic> ticket) async {
+    final updated = Map<String, dynamic>.from(ticket);
+    final fields = <String, TextEditingController>{
+      'eventName': TextEditingController(
+        text: ticket['eventName']?.toString() ?? '',
+      ),
+      'venue': TextEditingController(text: ticket['venue']?.toString() ?? ''),
+      'city': TextEditingController(text: ticket['city']?.toString() ?? ''),
+      'ticketType': TextEditingController(
+        text: ticket['ticketType']?.toString() ?? '',
+      ),
+      'ticketHolder': TextEditingController(
+        text: ticket['ticketHolder']?.toString() ?? '',
+      ),
+      'bookingReference': TextEditingController(
+        text: ticket['bookingReference']?.toString() ?? '',
+      ),
+    };
+    DateTime? date = ticketDate(ticket['eventDate']);
+    final timeText = TextEditingController(
+      text: ticket['eventTime']?.toString() ?? '',
+    );
+    final saved = await showTocketPanel<bool>(
+      context,
+      (panel) => StatefulBuilder(
+        builder: (context, refresh) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const TocketHeader(
+                  title: 'Edit ticket',
+                  subtitle: 'Update the details saved with this ticket.',
+                ),
+                for (final item in fields.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: TextField(
+                      controller: item.value,
+                      decoration: InputDecoration(
+                        labelText: switch (item.key) {
+                          'eventName' => 'Event name',
+                          'ticketType' => 'Ticket type',
+                          'ticketHolder' => 'Ticket holder',
+                          'bookingReference' => 'Booking reference',
+                          _ => item.key == 'venue' ? 'Venue' : 'City',
+                        },
+                      ),
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final result = await showDatePicker(
+                      context: context,
+                      initialDate: date ?? DateTime.now(),
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (result != null) refresh(() => date = result);
+                  },
+                  icon: const Icon(Icons.calendar_today_outlined),
+                  label: Text(
+                    date == null
+                        ? 'Choose event date'
+                        : prettyDate(dateString(date!)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: timeText,
+                  decoration: const InputDecoration(
+                    labelText: 'Event time',
+                    hintText: '19:30',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () {
+                    if (fields['eventName']!.text.trim().isEmpty ||
+                        date == null)
+                      return;
+                    for (final item in fields.entries) {
+                      updated[item.key] = item.value.text.trim();
+                    }
+                    updated['eventDate'] = dateString(date!);
+                    updated['eventTime'] = timeText.text.trim();
+                    updated['updatedAt'] = DateTime.now()
+                        .toUtc()
+                        .toIso8601String();
+                    Navigator.pop(panel, true);
+                  },
+                  child: const Text('Save ticket'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final c in [...fields.values, timeText]) {
+      c.dispose();
+    }
+    if (saved != true) return;
+    await api.call('wallet:save', {
+      'subject': api.uid,
+      'details': updated,
+      'importing': false,
+    }, mutation: true);
+    await load();
+    message('Ticket updated.');
+  }
+
+  Future<void> showTicket(Map<String, dynamic> ticket) async {
+    final file = ticket['originalFile'];
+    if (file is Map &&
+        file['storageId'] != null &&
+        (file['mimeType'] ?? '').toString() == 'application/pdf') {
+      await showFile(ticket);
+      return;
+    }
+    Uint8List? original;
+    if (file is Map && file['storageId'] != null) {
+      try {
+        original = await api.fileBytes(file['storageId'].toString());
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) => Dialog(
+        insetPadding: const EdgeInsets.all(14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ticket['eventName'] ?? 'Your ticket',
+                      style: Theme.of(dialog).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: original != null
+                  ? InteractiveViewer(
+                      child: Image.memory(original, fit: BoxFit.contain),
+                    )
+                  : Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        gradient: const LinearGradient(
+                          colors: [Color(0xff25344a), Color(0xff101827)],
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'tocket',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 35),
+                          Text(
+                            ticket['eventName'] ?? 'Ticket',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '${prettyDate(ticket['eventDate'])} · ${prettyTime(ticket['eventTime'], widget.use24)}',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${ticket['venue'] ?? ''} · ${ticket['city'] ?? ''}',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'REFERENCE  ${ticket['bookingReference'] ?? '—'}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
   void details(Map<String, dynamic> t) {
     showModalBottomSheet<void>(
       context: context,
@@ -320,6 +601,16 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
                 backend: api,
                 ticket: t,
                 use24: widget.use24,
+              ),
+              FilledButton.icon(
+                onPressed: () => showTicket(t),
+                icon: const Icon(Icons.confirmation_number_outlined),
+                label: const Text('Show ticket'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => editTicket(t),
+                icon: const Icon(Icons.edit_outlined),
+                label: const Text('Edit ticket'),
               ),
               if (t['originalFile']?['storageId'] != null)
                 TextButton.icon(
@@ -378,75 +669,83 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
     future: artwork(t),
     builder: (c, snap) {
       final image = snap.data;
-      return Container(
-        height: small ? 64 : 160,
-        width: small ? 72 : double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(small ? 10 : 0),
-          gradient: const LinearGradient(
-            colors: [Color(0xff263347), Color(0xff131c2b)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (image != null)
-              Image.memory(
-                image,
-                fit: BoxFit.cover,
-                gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final height = small
+              ? 64.0
+              : (constraints.maxWidth * 0.75).clamp(176.0, 300.0);
+          return Container(
+            height: height,
+            width: small ? 72 : double.infinity,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(small ? 10 : 0),
+              gradient: const LinearGradient(
+                colors: [Color(0xff263347), Color(0xff131c2b)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-            if (small)
-              const Center(
-                child: Icon(
-                  Icons.confirmation_number_outlined,
-                  color: Colors.white70,
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Row(
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (image != null)
+                  Image.memory(
+                    image,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.center,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                if (small)
+                  const Center(
+                    child: Icon(
+                      Icons.confirmation_number_outlined,
+                      color: Colors.white70,
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'tocket',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                        const Row(
+                          children: [
+                            Text(
+                              'tocket',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Spacer(),
+                            Icon(
+                              Icons.confirmation_number_outlined,
+                              color: Colors.white70,
+                              size: 18,
+                            ),
+                          ],
+                        ),
+                        if (image == null)
+                          Text(
+                            t['eventName'] ?? 'Ticket',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        Spacer(),
-                        Icon(
-                          Icons.confirmation_number_outlined,
-                          color: Colors.white70,
-                          size: 18,
-                        ),
                       ],
                     ),
-                    if (image == null)
-                      Text(
-                        t['eventName'] ?? 'Ticket',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 19,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+                  ),
+              ],
+            ),
+          );
+        },
       );
     },
   );
@@ -633,17 +932,21 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       onRefresh: load,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 100),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          20,
+          16,
+          MediaQuery.paddingOf(context).bottom + 96,
+        ),
         children: [
-          Text(
-            'Your tickets.',
-            style: Theme.of(context).textTheme.headlineLarge
-                ?.copyWith(fontWeight: FontWeight.bold, letterSpacing: -1),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            'Everything you have saved, all in one pocket.',
-            style: TextStyle(color: mutedColor(context)),
+          TocketHeader(
+            title: 'Your tickets.',
+            subtitle: 'Everything you have saved, all in one pocket.',
+            action: FilledButton.icon(
+              onPressed: addTicket,
+              icon: const Icon(Icons.add),
+              label: const Text('Add ticket'),
+            ),
           ),
           const SizedBox(height: 12),
           Text(
@@ -959,6 +1262,40 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
               child: const Text('Send verification email'),
             ),
           ]),
+        section('Tocket', [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.notifications_none, color: blue),
+            title: const Text('Activity Centre'),
+            subtitle: const Text('Event updates and social activity'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() => tab = 3),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.event_available_outlined, color: blue),
+            title: const Text('Attendance'),
+            subtitle: const Text('Events you have attended'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() => tab = 5),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(
+              Icons.dashboard_customize_outlined,
+              color: blue,
+            ),
+            title: const Text('Organizer event studio'),
+            subtitle: const Text('Open organizer tools on Tocket web'),
+            trailing: const Icon(Icons.open_in_new),
+            onTap: () => run(() async {
+              await Backend.channel.invokeMethod(
+                'openWebRoute',
+                '/event-studio',
+              );
+            }),
+          ),
+        ]),
         section('Preferences', [
           const Text('Theme', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
@@ -1024,95 +1361,365 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
       ],
     ),
   );
-  Widget inbox() => RefreshIndicator(
-    onRefresh: load,
-    child: ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-      children: [
-        Text(
-          'Notifications.',
-          style: Theme.of(context).textTheme.headlineLarge
-              ?.copyWith(fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Event reminders for your wallet.',
-          style: TextStyle(color: mutedColor(context)),
-        ),
-        const SizedBox(height: 16),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Android reminders'),
-          subtitle: const Text('Day before your event, around 9 AM'),
-          value: notifications,
-          onChanged: toggleNotifications,
-        ),
-        if (notifications)
-          TextButton.icon(
-            onPressed: () => run(() async {
-              await Backend.channel.invokeMethod('testNotification');
-            }),
-            icon: const Icon(Icons.notifications_active_outlined),
-            label: const Text('Send test notification'),
-          ),
-        TextButton(
-          onPressed: () => run(() async {
-            await Backend.channel.invokeMethod('notificationSettings');
-          }),
-          child: const Text('Android notification settings'),
-        ),
-        const Divider(height: 24),
-        OutlinedButton.icon(
-          onPressed: () => setState(() => tab = 5),
-          icon: const Icon(Icons.history),
-          label: const Text('Activity Centre'),
-        ),
-        heading('Inbox'),
-        if (notices.isEmpty)
-          empty(
-            'No reminders yet',
-            'Event reminders will appear here.',
-            Icons.notifications_none,
-          ),
-        for (final n in notices)
-          Card(
-            child: ListTile(
-              leading: Icon(
-                n['read'] == true
-                    ? Icons.notifications_none
-                    : Icons.notifications_active,
-                color: blue,
-              ),
-              title: Text(n['title'] ?? 'Event reminder'),
-              subtitle: Text(
-                (n['body'] ?? '').toString() +
-                    '\n' +
-                    prettyDate(n['eventDate']),
-              ),
-              onTap: () => run(() async {
-                await api.call('notifications:read', {
-                  'id': n['_id'],
-                }, mutation: true);
-                  final destination = Uri.tryParse((n['destination'] ?? '').toString());
-                  String? wrappedId;
-                  if (destination?.path == '/wrapped') wrappedId = destination?.queryParameters['ticket'];
-                  if (destination != null && destination.pathSegments.length == 3 &&
-                      destination.pathSegments.first == 'experience' && destination.pathSegments.last == 'results') {
-                    wrappedId = 'beta:'+destination.pathSegments[1];
-                  }
-                  if (mounted && wrappedId != null) {
-                    await Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => WrappedDestination(backend: api, ticketId: wrappedId!),
-                    ));
-                  }
-                await load();
-              }),
+  Future<void> saveInboxPreferences() => run(() async {
+    final zone =
+        await Backend.channel.invokeMethod<String>('timeZone') ?? 'UTC';
+    await api.call('notifications:preferences', {
+      'zone': zone,
+      'ticketNotifications': inboxPrefs['ticketNotifications'] == true,
+      'dayBefore': inboxPrefs['dayBefore'] == true,
+      'eventDay': inboxPrefs['eventDay'] == true,
+      'likesComments': inboxPrefs['likesComments'] == true,
+      'socialInteractions': inboxPrefs['socialInteractions'] == true,
+      'announcements': inboxPrefs['announcements'] == true,
+      'pushNotifications': inboxPrefs['pushNotifications'] == true,
+    }, mutation: true);
+    message('Inbox preferences saved.');
+  });
+
+  Future<void> markEverythingRead() => run(() async {
+    dynamic count;
+    do {
+      count = await api.call('notifications:readAll', {}, mutation: true);
+    } while (count == 100);
+    await api.call('activityCentre:markAllInboxRead', {}, mutation: true);
+    await load();
+  });
+
+  int noticeTime(dynamic n) {
+    final at = n['_creationTime'] ?? n['eventAt'];
+    if (at is num) return at.toInt();
+    return DateTime.tryParse('${n['eventDate'] ?? ''}T12:00:00')
+            ?.millisecondsSinceEpoch ??
+        0;
+  }
+
+  Widget inbox() {
+    final rows = <Map<String, dynamic>>[
+      ...notices.whereType<Map>().map(
+        (n) => {
+          'id': 'notice:${n['_id']}',
+          'kind': 'Notification',
+          'category': 'Notifications',
+          'at': noticeTime(n),
+          'title': n['title'] ?? 'Event update',
+          'description': n['body'] ?? '',
+          'read': n['read'] == true,
+          'notice': n,
+        },
+      ),
+      ...activities.whereType<Map>().map(
+        (a) => {
+          'id': 'activity:${a['id']}',
+          'kind': a['kind'] ?? 'Activity',
+          'category':
+              (a['kind'] == 'Friend request' || a['kind'] == 'Message request')
+              ? 'Notifications'
+              : 'Activities',
+          'at': a['at'] is num ? (a['at'] as num).toInt() : 0,
+          'title': a['title'] ?? 'Activity',
+          'description': a['description'] ?? '',
+          'read': a['read'] == true,
+          'activity': a,
+        },
+      ),
+    ]..sort((a, b) => (b['at'] as int).compareTo(a['at'] as int));
+    final visible = rows
+        .where(
+          (r) =>
+              (inboxCategory == 'All' || r['category'] == inboxCategory) &&
+              (inboxReadFilter == 'All' ||
+                  (inboxReadFilter == 'Unread'
+                      ? r['read'] != true
+                      : r['read'] == true)),
+        )
+        .toList();
+    final unread = rows.where((r) => r['read'] != true).length;
+    return RefreshIndicator(
+      onRefresh: load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+        children: [
+          TocketHeader(
+            title: 'Inbox',
+            subtitle: 'Notifications, event updates and social activity in one place.',
+            action: IconButton(
+              tooltip: 'Inbox settings',
+              onPressed: () =>
+                  setState(() => inboxSettingsOpen = !inboxSettingsOpen),
+              icon: const Icon(Icons.settings_outlined),
             ),
           ),
-      ],
-    ),
-  );
+          if (inboxSettingsOpen)
+            TocketPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Inbox preferences',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  for (final pref in const [
+                    (
+                      'ticketNotifications',
+                      'Ticket notifications',
+                      'Ticket changes and event reminders.',
+                    ),
+                    (
+                      'dayBefore',
+                      'Day-before reminders',
+                      'Remind you before an event starts.',
+                    ),
+                    (
+                      'eventDay',
+                      'Event-day reminders',
+                      'Remind you on the event date.',
+                    ),
+                    (
+                      'likesComments',
+                      'Likes and comments',
+                      'Activity on event posts you shared.',
+                    ),
+                    (
+                      'socialInteractions',
+                      'Followers and social interactions',
+                      'New connections and social updates.',
+                    ),
+                    (
+                      'announcements',
+                      'Platform announcements',
+                      'Tocket updates and event announcements.',
+                    ),
+                    (
+                      'pushNotifications',
+                      'Push notifications',
+                      'Allow Tocket to send device alerts.',
+                    ),
+                  ])
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(pref.$2),
+                      subtitle: Text(pref.$3),
+                      value: inboxPrefs[pref.$1] == true,
+                      onChanged: (v) => setState(() => inboxPrefs[pref.$1] = v),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Email notifications'),
+                    subtitle: const Text(
+                      'Email delivery is not connected to this account yet.',
+                    ),
+                    value: false,
+                    onChanged: null,
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton(
+                      onPressed: saveInboxPreferences,
+                      child: const Text('Save preferences'),
+                    ),
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Android reminders'),
+                    subtitle: const Text(
+                      'Local event reminders on this device.',
+                    ),
+                    value: notifications,
+                    onChanged: toggleNotifications,
+                  ),
+                  TextButton(
+                    onPressed: () => run(
+                      () async =>
+                          Backend.channel.invokeMethod('notificationSettings'),
+                    ),
+                    child: const Text('Android notification settings'),
+                  ),
+                ],
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(child: heading('Updates\n$unread unread')),
+              OutlinedButton.icon(
+                onPressed: unread == 0 ? null : markEverythingRead,
+                icon: const Icon(Icons.done_all),
+                label: const Text('Mark all read'),
+              ),
+            ],
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final f in ['All', 'Notifications', 'Activities'])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(f),
+                      selected: inboxCategory == f,
+                      onSelected: (_) => setState(() => inboxCategory = f),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 4,
+            children: [
+              for (final f in ['All', 'Unread', 'Read'])
+                ChoiceChip(
+                  label: Text(f),
+                  selected: inboxReadFilter == f,
+                  onSelected: (_) => setState(() => inboxReadFilter = f),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (visible.isEmpty)
+            empty(
+              'Nothing here yet',
+              'New notifications and activities will appear here.',
+              Icons.notifications_none,
+            ),
+          for (final row in visible)
+            Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: blue.withValues(alpha: .10),
+                  backgroundImage:
+                      row['activity'] is Map &&
+                          (row['activity'] as Map)['avatarUrl'] is String
+                      ? NetworkImage(
+                          (row['activity'] as Map)['avatarUrl'] as String,
+                        )
+                      : null,
+                  child:
+                      row['activity'] is Map &&
+                          (row['activity'] as Map)['avatarUrl'] is String
+                      ? null
+                      : Icon(
+                          row['category'] == 'Activities'
+                              ? Icons.bolt_outlined
+                              : Icons.notifications_none,
+                          color: blue,
+                        ),
+                ),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        row['title'].toString(),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    if (row['read'] != true)
+                      const Icon(Icons.circle, size: 9, color: blue),
+                  ],
+                ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(
+                    '${row['description']}\n${DateTime.fromMillisecondsSinceEpoch(row['at'] as int).toLocal().toString().substring(0, 16)} · ${row['kind']}',
+                  ),
+                ),
+                isThreeLine: true,
+                onTap: () => run(() async {
+                  final n = row['notice'];
+                  final a = row['activity'];
+                  if (n is Map) {
+                    if (n['read'] != true)
+                      await api.call('notifications:read', {
+                        'id': n['_id'],
+                      }, mutation: true);
+                    final destination = Uri.tryParse(
+                      (n['destination'] ?? '').toString(),
+                    );
+                    String? wrappedId;
+                    if (destination?.path == '/wrapped')
+                      wrappedId = destination?.queryParameters['ticket'];
+                    if (destination != null &&
+                        destination.pathSegments.length == 3 &&
+                        destination.pathSegments.first == 'experience' &&
+                        destination.pathSegments.last == 'results')
+                      wrappedId = 'beta:${destination.pathSegments[1]}';
+                    if (wrappedId != null && mounted)
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => WrappedDestination(
+                            backend: api,
+                            ticketId: wrappedId!,
+                          ),
+                        ),
+                      );
+                    final ticketId = (n['ticketId'] ?? '').toString();
+                    if (ticketId.isNotEmpty && mounted) {
+                      setState(() => tab = 1);
+                      final match = tickets
+                          .where((t) => t['id'].toString() == ticketId)
+                          .firstOrNull;
+                      if (match is Map)
+                        details(Map<String, dynamic>.from(match));
+                    }
+                  } else if (a is Map) {
+                    await api.call('activityCentre:markInboxRead', {
+                      'activityId': a['id'],
+                    }, mutation: true);
+                    final ticketId = (a['ticketId'] ?? '').toString();
+                    if (ticketId.isNotEmpty && mounted) {
+                      setState(() => tab = 1);
+                      final match = tickets
+                          .where((t) => t['id'].toString() == ticketId)
+                          .firstOrNull;
+                      if (match is Map)
+                        details(Map<String, dynamic>.from(match));
+                    }
+                  }
+                  await load();
+                }),
+                trailing: PopupMenuButton<String>(
+                  onSelected: (v) => run(() async {
+                    final n = row['notice'];
+                    final a = row['activity'];
+                    if (v == 'read') {
+                      if (n is Map)
+                        await api.call('notifications:read', {
+                          'id': n['_id'],
+                        }, mutation: true);
+                      if (a is Map)
+                        await api.call('activityCentre:markInboxRead', {
+                          'activityId': a['id'],
+                        }, mutation: true);
+                    } else if (v == 'delete' && n is Map)
+                      await api.call('notifications:remove', {
+                        'id': n['_id'],
+                      }, mutation: true);
+                    await load();
+                  }),
+                  itemBuilder: (_) => [
+                    if (row['read'] != true)
+                      const PopupMenuItem(
+                        value: 'read',
+                        child: Text('Mark as read'),
+                      ),
+                    if (row['notice'] is Map)
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Delete'),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget adminView() {
     final members = List<dynamic>.from(dashboard['members'] ?? []);
     final visits = List<dynamic>.from(dashboard['visits'] ?? []);
@@ -1167,14 +1774,17 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
         ),
       ),
       actions: [
-        IconButton(
-          tooltip: 'Notifications',
-          onPressed: () => setState(() => tab = 3),
-          icon: Badge(
-            isLabelVisible: notices.any((n) => n['read'] != true),
-            child: const Icon(Icons.notifications_none),
+        if (tab != 3)
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () => setState(() => tab = 3),
+            icon: Badge(
+              isLabelVisible:
+                  notices.any((n) => n['read'] != true) ||
+                  activities.any((n) => n is Map && n['read'] != true),
+              child: const Icon(Icons.notifications_none),
+            ),
           ),
-        ),
         PopupMenuButton<String>(
           tooltip: 'Profile and settings',
           onSelected: (value) {
@@ -1258,13 +1868,6 @@ class _WalletHomeState extends State<WalletHome> with WidgetsBindingObserver {
               ),
             ],
           ),
-    floatingActionButton: tab == 1
-        ? FloatingActionButton.extended(
-            onPressed: addTicket,
-            icon: const Icon(Icons.add),
-            label: const Text('Add ticket'),
-          )
-        : null,
   );
 }
 
@@ -1484,7 +2087,12 @@ class _TicketAttendanceActionState extends State<TicketAttendanceAction> {
       final pass = Map<String, dynamic>.from(data['pass'] as Map);
       final event = Map<String, dynamic>.from(data['event'] as Map);
       if (event['status'] == 'cancelled') {
-        return const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('This event was cancelled. Check-in is unavailable.')));
+        return const Card(
+          child: Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('This event was cancelled. Check-in is unavailable.'),
+          ),
+        );
       }
       final confirmedAt = pass['confirmedAt'];
       final canCheckIn = data['checkInEligible'] == true;

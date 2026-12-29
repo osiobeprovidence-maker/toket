@@ -53,26 +53,7 @@ class _TocketAppState extends State<TocketApp> {
         .catchError((_) => null);
   }
 
-  ThemeData theme(Brightness brightness) => ThemeData(
-    useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: blue,
-      brightness: brightness,
-      surface: brightness == Brightness.dark
-          ? const Color(0xff0a0b0e)
-          : const Color(0xfffafafa),
-    ),
-    scaffoldBackgroundColor: brightness == Brightness.dark
-        ? const Color(0xff0a0b0e)
-        : const Color(0xfffafafa),
-    appBarTheme: const AppBarTheme(
-      centerTitle: false,
-      scrolledUnderElevation: 0,
-    ),
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
-    ),
-  );
+  ThemeData theme(Brightness brightness) => tocketTheme(brightness);
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Tocket',
